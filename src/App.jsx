@@ -1,0 +1,2630 @@
+import React, { useState, useEffect } from "react";
+import {
+  Bell,
+  Menu,
+  Home,
+  FileText,
+  Plus,
+  UploadCloud,
+  ArrowRight,
+  ChevronDown,
+  ChevronLeft,
+  MapPin,
+  Clock,
+  Sparkles,
+  CheckCircle2,
+  ShieldCheck,
+  Bot,
+  Search,
+  Briefcase,
+  Award,
+  GraduationCap,
+  Mail,
+  Send,
+  Mic,
+  Settings,
+  LogOut,
+  Edit3,
+  Building2,
+  TrendingUp,
+  Calendar,
+  X,
+  ExternalLink,
+  Download,
+  Check,
+  Play,
+  RefreshCw,
+  Info,
+  AlertCircle,
+  Heart,
+  User,
+  MessageSquare,
+  QrCode,
+  Laptop,
+  Bookmark,
+  Lock,
+  Eye,
+  EyeOff,
+  Phone
+} from "lucide-react";
+
+import { MOCK_JOBS } from "./data/mockJobs";
+import { SUGGESTED_COURSES } from "./data/courses";
+import { MOCK_TESTS } from "./data/mockTests";
+import {
+  calculateMatchScore,
+  generateTailoredSummary,
+  getTailoredProjects,
+  generateCoverLetter
+} from "./utils/resumeTemplates";
+
+// ---------------------------------------------------------
+// Default Profile Data (Rohan Sharma)
+// ---------------------------------------------------------
+const DEFAULT_PROFILE = {
+  name: "Rohan Sharma",
+  email: "rohan.sharma2026@gmail.com",
+  phone: "+91 98765 43210",
+  location: "Bangalore, Karnataka",
+  education: {
+    degree: "B.Tech in Computer Science",
+    school: "RV College of Engineering, Bangalore",
+    year: "2026 Batch",
+    score: "8.45 CGPA"
+  },
+  skills: ["Java", "SQL", "HTML", "CSS", "Javascript", "DSA", "Python"],
+  projects: [
+    {
+      title: "E-Commerce Microservices Backend",
+      tech: ["Java", "SQL", "DSA"],
+      descriptionPoints: [
+        "Architected checkout and cart microservices serving 10,000+ daily requests.",
+        "Optimized complex SQL join queries, reducing response times by 32% with index tuning.",
+        "Created custom data collection pipelines to parse and validate batch order reports."
+      ]
+    },
+    {
+      title: "Career Tracker Single Page Application",
+      tech: ["HTML", "CSS", "Javascript"],
+      descriptionPoints: [
+        "Built a responsive career pipeline dashboard to manage application logs.",
+        "Created an interactive tracker storing user updates inside local storage.",
+        "Styled interfaces utilizing modern glassmorphic details and custom hover transitions."
+      ]
+    }
+  ],
+  experience: [
+    {
+      role: "Software Engineering Intern",
+      company: "InnovateTech Solutions",
+      duration: "Jan 2026 - May 2026",
+      points: [
+        "Collaborated with senior engineers to implement web backend APIs using Java.",
+        "Wrote automated unit test suites covering 84% of database CRUD handlers.",
+        "Optimized query scripts using standard SQL optimizations and relational integrity checks."
+      ]
+    }
+  ]
+};
+
+// Initial applications list (Kanban trackers)
+const INITIAL_APPLICATIONS = [
+  { id: 1, company: "TCS", role: "Software Engineer", status: "Applied", date: "27 Jun", salary: "₹3.6 - ₹4.5 LPA", link: "tcs.com/careers/job/SE-NINJA-0417" },
+  { id: 2, company: "Infosys", role: "Systems Engineer", status: "Interview", date: "24 Jun", salary: "₹4.0 LPA", link: "careers.infosys.com/job/sys-eng" },
+  { id: 3, company: "Wipro", role: "Project Engineer", status: "Applied", date: "22 Jun", salary: "₹4.0 - ₹4.5 LPA", link: "careers.wipro.com/job/PE-9921" },
+  { id: 4, company: "Accenture", role: "Associate Analyst", status: "Rejected", date: "18 Jun", salary: "₹4.6 LPA", link: "accenture.com/careers/associate" }
+];
+
+export default function App() {
+  // Screen routing
+  const [screen, setScreen] = useState("home"); // home, records, add, saathi, board
+  
+  // App States
+  const [profile, setProfile] = useState(DEFAULT_PROFILE);
+  const [jobs, setJobs] = useState(MOCK_JOBS);
+  const [applications, setApplications] = useState(INITIAL_APPLICATIONS);
+  
+  // Selection States
+  const [activeJob, setActiveJob] = useState(null); // Selected job for resume tailoring
+  const [resumeSummary, setResumeSummary] = useState("");
+  const [coverLetterText, setCoverLetterText] = useState("");
+  const [isResumeCustomizing, setIsResumeCustomizing] = useState(false);
+  const [resumeTab, setResumeTab] = useState("resume"); // resume or cover
+  
+  // Custom Scanner state
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanProgress, setScanProgress] = useState(0);
+  const [scanCompany, setScanCompany] = useState("");
+  const [hasScannedOnce, setHasScannedOnce] = useState(false);
+  
+  // Notifications State
+  const [notifications, setNotifications] = useState([
+    { id: 101, title: "TCS Software Engineer Match", body: "TCS Ninja application matching your profile (88% score). Resume is ready.", time: "23m ago", read: false },
+    { id: 102, title: "Wipro Elite NLTH Open", body: "Wipro Project Engineer matches 91% of your profile. Tap to generate details.", time: "3h ago", read: true }
+  ]);
+  const [activePush, setActivePush] = useState(null); // Floating Push Notification
+  const [showNotificationsList, setShowNotificationsList] = useState(false);
+  
+  // Handoff confirmation modal
+  const [handoffJob, setHandoffJob] = useState(null);
+  const [showHandoffModal, setShowHandoffModal] = useState(false);
+  const [copiedResumeBadge, setCopiedResumeBadge] = useState(false);
+  
+  // Add Application Wizard state
+  const [addStep, setAddStep] = useState(1);
+  const [newApp, setNewApp] = useState({ company: "", role: "", location: "", salary: "", status: "Applied", notes: "", link: "" });
+  
+  // Mock Interview Test States
+  const [activeTestKey, setActiveTestKey] = useState(null); // 'TCS', 'Amazon', 'Deloitte', or null
+  const [testQuestionIdx, setTestQuestionIdx] = useState(0);
+  const [selectedAnswerIdx, setSelectedAnswerIdx] = useState(null);
+  const [testExplanationVisible, setTestExplanationVisible] = useState(false);
+  const [testCorrectCount, setTestCorrectCount] = useState(0);
+  const [testSubmitted, setTestSubmitted] = useState(false);
+  
+  // Records state
+  const [recordsFilter, setRecordsFilter] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [homeSearch, setHomeSearch] = useState("");
+  const [homeSubTab, setHomeSubTab] = useState("Home");
+  const [jobTypeFilter, setJobTypeFilter] = useState("All");
+  const [savedJobIds, setSavedJobIds] = useState([1]);
+  const [showAllJobs, setShowAllJobs] = useState(false);
+
+  // Auth (Login / Registration) state
+  const [authScreen, setAuthScreen] = useState(null); // null, "login", "register"
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [authForm, setAuthForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    password: "",
+    confirmPassword: "",
+    agree: true
+  });
+  
+  // Saathi AI state
+  const [chatMessages, setChatMessages] = useState([
+    { id: 1, sender: "ai", text: "Namaste Rohan! Main aapka JobSaathi AI hoon. Maine aaj 2 naye software engineer positions scan kiye hain. Kya unke liye tailored resume ready karoon?" }
+  ]);
+  const [chatInput, setChatInput] = useState("");
+
+  // Print Preview state
+  const [isPrintLayoutActive, setIsPrintLayoutActive] = useState(false);
+
+  // Recalculate match scores whenever profile skills change
+  const computedJobs = jobs.map(job => {
+    const score = calculateMatchScore(profile.skills, job.jd.skills);
+    // Find missing skills
+    const jobSkillsLower = job.jd.skills.map(s => s.toLowerCase());
+    const profileSkillsLower = profile.skills.map(s => s.toLowerCase());
+    const missing = job.jd.skills.filter(js => !profileSkillsLower.includes(js.toLowerCase()));
+    const matching = job.jd.skills.filter(js => profileSkillsLower.includes(js.toLowerCase()));
+    
+    return {
+      ...job,
+      matchScore: score,
+      missingSkills: missing,
+      matchingSkills: matching
+    };
+  }).sort((a, b) => b.matchScore - a.matchScore);
+
+  // Compute average match score across jobs
+  const averageMatchScore = Math.round(
+    computedJobs.reduce((acc, job) => acc + job.matchScore, 0) / computedJobs.length
+  );
+
+  // Simulate notification timeout
+  useEffect(() => {
+    if (activePush) {
+      const timer = setTimeout(() => {
+        setActivePush(null);
+      }, 7000);
+      return () => clearTimeout(timer);
+    }
+  }, [activePush]);
+
+  // Handle Scanning Simulation
+  const triggerScan = () => {
+    setIsScanning(true);
+    setScanProgress(0);
+    const companies = ["TCS", "Wipro", "Amazon", "Deloitte", "Accenture", "Infosys", "Capgemini", "Cognizant"];
+    let idx = 0;
+    
+    const interval = setInterval(() => {
+      setScanProgress(prev => {
+        if (prev >= 100) {
+          clearInterval(interval);
+          setIsScanning(false);
+          setHasScannedOnce(true);
+          
+          // Add a new job to list to show dynamic scanner found something!
+          const newCognizantJob = {
+            id: jobs.length + 1,
+            company: "Cognizant",
+            initial: "C",
+            accent: "#0F766E",
+            role: "Cloud Engineer — Associate",
+            location: "Bangalore / Noida",
+            postedAgo: "Just now",
+            salary: "₹4.5 - ₹5.2 LPA",
+            experience: "Fresher (0-1 yrs)",
+            careerUrl: "careers.cognizant.com/job/CE-5510",
+            tags: [
+              { label: "SCANNER FOUND", bg: "#E6F4F1", color: "#0F766E" },
+              { label: "RESUME READY", bg: "#EFF6FF", color: "#1E40AF" }
+            ],
+            jd: {
+              about: "Cognizant is hiring Cloud Engineers to join the Cloud Infrastructure services division. You will work on AWS deployment scripts and environment setups.",
+              skills: ["AWS", "SQL", "Python", "Javascript", "HTML", "React"],
+              responsibilities: [
+                "Deploy serverless instances on AWS systems and coordinate access groups.",
+                "Implement frontend dashboards tracking cloud system metrics using React.",
+                "Optimize queries and index storage on MySQL relational backends."
+              ],
+              eligibility: "B.Tech (CS/IT) or MCA with graduating batches 2025/2026. Strong knowledge of cloud infrastructure."
+            }
+          };
+
+          // Check if Cognizant is already added
+          if (!jobs.some(j => j.company === "Cognizant")) {
+            setJobs([newCognizantJob, ...jobs]);
+            
+            // Trigger floating Push Notification
+            const newScore = calculateMatchScore(profile.skills, newCognizantJob.jd.skills);
+            const newNotif = {
+              id: Date.now(),
+              title: "Cognizant Cloud Engineer Match",
+              body: `Scanner found Cloud Engineer role at Cognizant. Match score is ${newScore}%. Tailored resume is ready.`,
+              time: "Just now",
+              read: false,
+              jobObj: newCognizantJob
+            };
+            setNotifications(prevNotifs => [newNotif, ...prevNotifs]);
+            setActivePush(newNotif);
+          } else {
+            // Already there, just show scanner alert
+            const alertNotif = {
+              id: Date.now(),
+              title: "Scan Completed",
+              body: "Careers pages scanned. TCS, Wipro, and Amazon are up to date. No new postings found.",
+              time: "Just now",
+              read: false
+            };
+            setNotifications(prevNotifs => [alertNotif, ...prevNotifs]);
+            setActivePush(alertNotif);
+          }
+          return 100;
+        }
+        idx = (idx + 1) % companies.length;
+        setScanCompany(companies[idx]);
+        return prev + 10;
+      });
+    }, 250);
+  };
+
+  // Profile Skills Manager
+  const addProfileSkill = (skill) => {
+    if (!profile.skills.some(s => s.toLowerCase() === skill.toLowerCase())) {
+      setProfile(prev => ({
+        ...prev,
+        skills: [...prev.skills, skill]
+      }));
+    }
+  };
+
+  const removeProfileSkill = (skill) => {
+    setProfile(prev => ({
+      ...prev,
+      skills: prev.skills.filter(s => s !== skill)
+    }));
+  };
+
+  // Open resume builder for specific job
+  const handleOpenResumeBuilder = (job) => {
+    setActiveJob(job);
+    setResumeSummary(generateTailoredSummary(profile, job));
+    setCoverLetterText(generateCoverLetter(profile, job).fullText);
+    setIsResumeCustomizing(true);
+    setResumeTab("resume");
+  };
+
+  // Handle PDF/Resume printing layout
+  const handleDownloadPDF = () => {
+    // Set printing state
+    setIsPrintLayoutActive(true);
+    // Simulating immediate download trigger
+    setTimeout(() => {
+      window.print();
+      setIsPrintLayoutActive(false);
+      
+      // Add a visual confirmation toast
+      setCopiedResumeBadge(true);
+      setTimeout(() => setCopiedResumeBadge(false), 3000);
+      
+      // Auto-save this job to "Saved" list if not already present
+      if (activeJob) {
+        const alreadyApplied = applications.some(
+          app => app.company.toLowerCase() === activeJob.company.toLowerCase() && app.role.toLowerCase() === activeJob.role.toLowerCase()
+        );
+        if (!alreadyApplied) {
+          const newAppLog = {
+            id: Date.now(),
+            company: activeJob.company,
+            role: activeJob.role,
+            status: "Saved",
+            date: "Today",
+            salary: activeJob.salary,
+            link: activeJob.careerUrl
+          };
+          setApplications(prev => [newAppLog, ...prev]);
+        }
+      }
+    }, 500);
+  };
+
+  // Trigger External career page handoff modal
+  const triggerHandoff = (job) => {
+    setHandoffJob(job);
+    setShowHandoffModal(true);
+    
+    // Auto-download resume simulated trigger
+    const matchingApp = applications.find(
+      app => app.company.toLowerCase() === job.company.toLowerCase() && app.role.toLowerCase() === job.role.toLowerCase()
+    );
+    if (!matchingApp) {
+      // Log it automatically as "Saved"
+      const newAppLog = {
+        id: Date.now(),
+        company: job.company,
+        role: job.role,
+        status: "Saved",
+        date: "Today",
+        salary: job.salary,
+        link: job.careerUrl
+      };
+      setApplications(prev => [newAppLog, ...prev]);
+    }
+  };
+
+  // Submit manual app tracking form
+  const handleSaveManualRecord = (e) => {
+    e.preventDefault();
+    if (!newApp.company || !newApp.role) return;
+    
+    const newLog = {
+      id: Date.now(),
+      company: newApp.company,
+      role: newApp.role,
+      status: newApp.status,
+      date: "Today",
+      salary: newApp.salary || "Not Specified",
+      link: newApp.link || ""
+    };
+    
+    setApplications([newLog, ...applications]);
+    setNewApp({ company: "", role: "", location: "", salary: "", status: "Applied", notes: "", link: "" });
+    setAddStep(1);
+    setScreen("records");
+  };
+
+  // Chat message submit handler
+  const handleSendChatMessage = (textToSend = null) => {
+    const query = textToSend || chatInput;
+    if (!query.trim()) return;
+
+    const userMsg = { id: Date.now(), sender: "user", text: query };
+    setChatMessages(prev => [...prev, userMsg]);
+    setChatInput("");
+
+    // Simulate AI thinking and response
+    setTimeout(() => {
+      let aiText = "Mujhe samajh nahi aaya. Kya aap TCS, Wipro ya Amazon ke jobs ke baare mein jaanna chahte hain?";
+      let hasAction = false;
+      let jobToLink = null;
+      let skillToHighlight = null;
+
+      const qLower = query.toLowerCase();
+      if (qLower.includes("tcs") || qLower.includes("fresher")) {
+        const tcs = computedJobs.find(j => j.company === "TCS");
+        if (tcs) {
+          aiText = `TCS Ninja role software engineer (Fresher) hiring portal open hai. Match score ${tcs.matchScore}% hai. Aapke profile ke hisab se maine automatic custom resume compile kar diya hai.`;
+          hasAction = true;
+          jobToLink = tcs;
+        }
+      } else if (qLower.includes("skill") || qLower.includes("gap") || qLower.includes("missing")) {
+        const missingSkills = Array.from(new Set(computedJobs.flatMap(j => j.missingSkills)));
+        if (missingSkills.length > 0) {
+          aiText = `Aapke profile mein ye essential skills missing hain jo dynamic jobs search engine ne check kiya: ${missingSkills.slice(0,3).join(", ")}. Board tab pe jaakar free courses se inhein add karke match rate improve kar sakte hain.`;
+        } else {
+          aiText = "Congratulations! Aapke profile ke saare skills target job requirements se perfectly match hote hain.";
+        }
+      } else if (qLower.includes("scan") || qLower.includes("check") || qLower.includes("verify")) {
+        aiText = "Maine companies ke official RSS and job career pages scan karna start kar diya hai. Just a moment...";
+        triggerScan();
+      } else if (qLower.includes("resume") || qLower.includes("cv")) {
+        const topJob = computedJobs[0];
+        aiText = `Aapke top match job (${topJob.company} - ${topJob.role}) ke liye customized resume ready kar diya hai. View in Records button dabakar custom print download kar sakte hain.`;
+        hasAction = true;
+        jobToLink = topJob;
+      }
+
+      setChatMessages(prev => [...prev, {
+        id: Date.now() + 1,
+        sender: "ai",
+        text: aiText,
+        action: hasAction,
+        jobLink: jobToLink
+      }]);
+    }, 1000);
+  };
+
+  return (
+    <div style={{ minHeight: "100vh", width: "100%", display: "flex", justifyContent: "center", background: "#CBD2DE", fontFamily: "var(--font-body)", WebkitFontSmoothing: "antialiased" }}>
+      
+      {/* ---------------------------------------------------------
+          PRINT RESUME TARGET CONTAINER (HIDDEN IN STANDARD UI)
+          --------------------------------------------------------- */}
+      {isPrintLayoutActive && activeJob && (
+        <div className="print-only-container ats-resume-print" style={{ display: "block", background: "white", padding: "15mm" }}>
+          <h1 style={{ fontSize: "22px", textAlign: "center", fontWeight: "bold", borderBottom: "1.5px solid #111", paddingBottom: "4px" }}>
+            {profile.name}
+          </h1>
+          <p style={{ textAlign: "center", fontSize: "12px", margin: "4px 0 12px" }}>
+            {profile.email} | {profile.phone} | {profile.location}
+          </p>
+          
+          <h2 style={{ fontSize: "14px", fontWeight: "bold", borderBottom: "1px solid #444", marginTop: "14px", paddingBottom: "2px" }}>
+            PROFESSIONAL SUMMARY
+          </h2>
+          <p style={{ fontSize: "12px", marginTop: "4px", textAlign: "justify" }}>
+            {resumeSummary}
+          </p>
+
+          <h2 style={{ fontSize: "14px", fontWeight: "bold", borderBottom: "1px solid #444", marginTop: "14px", paddingBottom: "2px" }}>
+            EDUCATION
+          </h2>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginTop: "4px" }}>
+            <strong>{profile.education.degree}</strong>
+            <span>{profile.education.year}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#333" }}>
+            <span>{profile.education.school}</span>
+            <span>{profile.education.score}</span>
+          </div>
+
+          <h2 style={{ fontSize: "14px", fontWeight: "bold", borderBottom: "1px solid #444", marginTop: "14px", paddingBottom: "2px" }}>
+            TECHNICAL SKILLS
+          </h2>
+          <p style={{ fontSize: "12px", marginTop: "4px" }}>
+            <strong>Core Skills:</strong> {profile.skills.join(", ")}
+          </p>
+
+          <h2 style={{ fontSize: "14px", fontWeight: "bold", borderBottom: "1px solid #444", marginTop: "14px", paddingBottom: "2px" }}>
+            ACADEMIC PROJECTS
+          </h2>
+          {getTailoredProjects(profile, activeJob).map((proj, idx) => (
+            <div key={idx} style={{ marginTop: "8px", fontSize: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <strong>{proj.title}</strong>
+                <span style={{ fontSize: "11px", color: "#555" }}>({proj.tech.join(", ")})</span>
+              </div>
+              <ul style={{ margin: "4px 0 0 16px", padding: 0 }}>
+                {proj.descriptionPoints.map((pt, pIdx) => (
+                  <li key={pIdx} style={{ marginBottom: "2px" }}>{pt}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+
+          <h2 style={{ fontSize: "14px", fontWeight: "bold", borderBottom: "1px solid #444", marginTop: "14px", paddingBottom: "2px" }}>
+            INTERNSHIP EXPERIENCE
+          </h2>
+          {profile.experience.map((exp, idx) => (
+            <div key={idx} style={{ marginTop: "8px", fontSize: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <strong>{exp.role} - {exp.company}</strong>
+                <span>{exp.duration}</span>
+              </div>
+              <ul style={{ margin: "4px 0 0 16px", padding: 0 }}>
+                {exp.points.map((pt, pIdx) => (
+                  <li key={pIdx} style={{ marginBottom: "2px" }}>{pt}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ---------------------------------------------------------
+          MAIN RESPONSIVE APP SHELL (Mobile Phone / Desktop Sidebar)
+          --------------------------------------------------------- */}
+      <div className="no-print app-shell">
+        
+        {/* Mock Status Bar (Mobile Only - Seamless Teal like reference) */}
+        <div className="mobile-status-bar" style={{ background: "var(--header-bg)", padding: "8px 18px 2px", justifyContent: "space-between", alignItems: "center", fontSize: "11.5px", fontWeight: 700, color: "#0B2928", zIndex: 40 }}>
+          <div>2:58</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span>5G+</span>
+            <div style={{ width: 16, height: 10, border: "1.5px solid #0B2928", borderRadius: 2.5, padding: 1, display: "flex" }}>
+              <div style={{ width: "85%", height: "100%", background: "#0B2928", borderRadius: 1 }} />
+            </div>
+            <span>88%</span>
+          </div>
+        </div>
+
+        {/* ---------------------------------------------------------
+            FLOATING PUSH NOTIFICATION
+            --------------------------------------------------------- */}
+        {activePush && (
+          <div className="slide-up push-toast" style={{ background: "rgba(17, 24, 39, 0.96)", backdropFilter: "blur(12px)", borderRadius: 14, padding: "12px 14px", border: "1px solid rgba(255,255,255,0.12)", color: "#FFF", zIndex: 99, display: "flex", gap: 10, boxShadow: "0 10px 25px rgba(0,0,0,0.2)" }}>
+            <div style={{ width: 36, height: 36, borderRadius: 10, background: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 16, flexShrink: 0 }}>
+              {activePush.title.charAt(0)}
+            </div>
+            <div style={{ flex: 1 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: "#5EEAD4" }}>{activePush.title}</span>
+                <span style={{ fontSize: 9.5, color: "#FFF", opacity: 0.6 }}>{activePush.time}</span>
+              </div>
+              <p style={{ fontSize: 11.5, color: "#E0E6F0", margin: "2px 0 6px", lineHeight: 1.35 }}>{activePush.body}</p>
+              
+              {activePush.jobObj && (
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button 
+                    onClick={() => {
+                      handleOpenResumeBuilder(activePush.jobObj);
+                      setActivePush(null);
+                    }} 
+                    style={{ background: "#4CAF50", color: "#FFF", border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 700, cursor: "pointer" }}
+                  >
+                    Generate Resume
+                  </button>
+                  <button 
+                    onClick={() => setActivePush(null)} 
+                    style={{ background: "transparent", color: "#FFF", border: "1px solid rgba(255,255,255,0.3)", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 600, cursor: "pointer" }}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+            </div>
+            <button onClick={() => setActivePush(null)} style={{ background: "none", border: "none", color: "#FFF", opacity: 0.5, alignSelf: "flex-start", cursor: "pointer" }}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------
+            NOTIFICATION SLIDE-OUT PANEL
+            --------------------------------------------------------- */}
+        {showNotificationsList && (
+          <div className="fade-in notif-drawer">
+            <div style={{ background: "var(--header-bg)", padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Bell size={18} color="#FFF" />
+                <h2 style={{ fontSize: 16, fontWeight: 800, color: "#FFF", margin: 0 }}>All Notifications</h2>
+              </div>
+              <button 
+                onClick={() => setShowNotificationsList(false)} 
+                style={{ background: "rgba(255,255,255,0.15)", border: "none", width: 28, height: 28, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+              >
+                <X size={15} color="#FFF" />
+              </button>
+            </div>
+
+            <div style={{ flex: 1, padding: "16px 20px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
+              {notifications.map(n => (
+                <div key={n.id} style={{ background: "white", padding: 14, borderRadius: 14, boxShadow: "var(--shadow-sm)", borderLeft: `3px solid ${n.read ? "#CCC" : "var(--primary)"}`, opacity: n.read ? 0.8 : 1 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text-main)" }}>{n.title}</span>
+                    <span style={{ fontSize: 10, color: "var(--text-faint)" }}>{n.time}</span>
+                  </div>
+                  <p style={{ fontSize: 11.5, color: "var(--text-body)", lineHeight: 1.4 }}>{n.body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------
+            DESKTOP SIDEBAR NAVIGATION (>= 900px)
+            --------------------------------------------------------- */}
+        <aside className="desktop-sidebar">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24, padding: "0 6px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 15, color: "var(--primary)" }}>
+                JS
+              </div>
+              <div>
+                <div style={{ fontSize: 17, fontWeight: 800, fontFamily: "var(--font-heading)", color: "#FFF", lineHeight: 1.1 }}>JobSaathi</div>
+                <div style={{ fontSize: 10, color: "rgba(255,255,255,0.85)", fontWeight: 600, display: "flex", alignItems: "center", gap: 3, marginTop: 2 }}>
+                  <Sparkles size={10} /> Pro Tier
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => setShowNotificationsList(true)}
+              style={{ position: "relative", width: 34, height: 34, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.1)", border: "none", cursor: "pointer" }}
+              title="Notifications"
+            >
+              <Bell size={15} color="#FFFFFF" />
+              {notifications.some(n => !n.read) && (
+                <span style={{ position: "absolute", top: 2, right: 2, width: 8, height: 8, borderRadius: 999, background: "var(--red)" }} />
+              )}
+            </button>
+          </div>
+
+          <nav style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1 }}>
+            <button
+              onClick={() => { setIsResumeCustomizing(false); setScreen("home"); }}
+              className={`desktop-sidebar-btn ${screen === "home" ? "active" : ""}`}
+            >
+              <Home size={18} />
+              <span>Home &amp; Matches</span>
+            </button>
+            <button
+              onClick={() => { setIsResumeCustomizing(false); setScreen("records"); }}
+              className={`desktop-sidebar-btn ${screen === "records" ? "active" : ""}`}
+            >
+              <FileText size={18} />
+              <span>Application Tracker</span>
+            </button>
+            <button
+              onClick={() => { setIsResumeCustomizing(false); setScreen("saathi"); }}
+              className={`desktop-sidebar-btn ${screen === "saathi" ? "active" : ""}`}
+            >
+              <Bot size={18} />
+              <span>Saathi AI</span>
+            </button>
+            <button
+              onClick={() => { setIsResumeCustomizing(false); setScreen("board"); }}
+              className={`desktop-sidebar-btn ${screen === "board" ? "active" : ""}`}
+            >
+              <GraduationCap size={18} />
+              <span>My Profile Board</span>
+            </button>
+
+            <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.18)" }}>
+              <button
+                onClick={() => { setIsResumeCustomizing(false); setAddStep(1); setScreen("add"); }}
+                className="action-btn"
+                style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: "1px solid rgba(255, 255, 255, 0.35)", background: "rgba(255, 255, 255, 0.16)", color: "#FFFFFF", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+              >
+                <Plus size={16} strokeWidth={2.5} />
+                <span>Log Application</span>
+              </button>
+            </div>
+          </nav>
+
+          {/* Mini Profile Footer + Account Switch */}
+          <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div
+              onClick={() => { setIsResumeCustomizing(false); setScreen("board"); }}
+              style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px", borderRadius: 14, background: "rgba(255,255,255,0.14)", cursor: "pointer" }}
+            >
+              <div style={{ width: 36, height: 36, borderRadius: 999, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 800, color: "var(--primary)", flexShrink: 0 }}>
+                {profile.name.charAt(0)}
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "#FFF", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{profile.name}</div>
+                <div style={{ fontSize: 10.5, color: "rgba(255,255,255,0.8)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{profile.education.year}</div>
+              </div>
+            </div>
+            <button
+              onClick={() => setAuthScreen("login")}
+              className="action-btn"
+              style={{ width: "100%", padding: "8px 12px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#FFFFFF", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, cursor: "pointer" }}
+            >
+              <LogOut size={14} />
+              <span>Login / Create Account</span>
+            </button>
+          </div>
+        </aside>
+
+        {/* ---------------------------------------------------------
+            SCREEN CONTENT INJECTION
+            --------------------------------------------------------- */}
+        <div className="screen-scroll">
+          <div className="screen-inner">
+          
+          {/* 1. HOME SCREEN */}
+          {screen === "home" && !isResumeCustomizing && (
+            <div className="screen-pad-bottom">
+              
+              {/* Header (Matches User Mockup: Teal Header + Location + JOBSAATHI Logo + Search + QrCode + 4 Sub-tabs) */}
+              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "8px 16px 0", position: "relative" }}>
+                {/* Location row */}
+                <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "rgba(255,255,255,0.95)", fontWeight: 500, marginBottom: 10 }}>
+                  <MapPin size={12} color="#FFFFFF" />
+                  <span>{profile.location}</span>
+                  <ChevronDown size={13} color="#FFFFFF" />
+                </div>
+
+                {/* Brand & Actions row */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <Menu size={22} color="#FFFFFF" className="desktop-hide-menu-icon" />
+                    {/* Custom JOBSAATHI Wordmark with stylized upward-arrow A */}
+                    <div style={{ display: "flex", alignItems: "center", color: "#FFFFFF", fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 21, letterSpacing: "0.02em", lineHeight: 1 }}>
+                      <span>JOBS</span>
+                      <svg width="26" height="22" viewBox="0 0 28 24" fill="none" style={{ margin: "0 -1px" }} aria-hidden="true">
+                        <path d="M2 21L13.5 3L21 15.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M13.5 11V21M13.5 11L10.5 14M13.5 11L16.5 14" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M18 11L26 21" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
+                      </svg>
+                      <span>THI</span>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                    <button
+                      onClick={() => setShowNotificationsList(true)}
+                      style={{ position: "relative", background: "transparent", border: "none", cursor: "pointer", padding: 2, display: "flex", alignItems: "center", justifyContent: "center" }}
+                      title="Notifications"
+                    >
+                      <Bell size={20} color="#FFFFFF" strokeWidth={1.8} />
+                      {notifications.some(n => !n.read) && (
+                        <span style={{ position: "absolute", top: 1, right: 1, width: 7, height: 7, borderRadius: 999, background: "#EF4444" }} />
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setScreen("records")}
+                      style={{ background: "transparent", border: "none", cursor: "pointer", padding: 2, display: "flex", alignItems: "center", justifyContent: "center" }}
+                      title="Application Tracker"
+                    >
+                      <Briefcase size={20} color="#FFFFFF" strokeWidth={1.8} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* White Rounded Search Bar + Scanner Button */}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, paddingBottom: 10 }}>
+                  <div style={{ flex: 1, background: "#FFFFFF", borderRadius: 10, padding: "9px 12px", display: "flex", alignItems: "center", gap: 8, boxShadow: "0 2px 6px rgba(0,0,0,0.06)" }}>
+                    <Search size={16} color="#374151" />
+                    <input
+                      type="text"
+                      placeholder='Search for "Jobs"'
+                      value={homeSearch}
+                      onChange={(e) => setHomeSearch(e.target.value)}
+                      style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)", background: "transparent" }}
+                    />
+                    {homeSearch && (
+                      <button onClick={() => setHomeSearch("")} style={{ background: "none", border: "none", cursor: "pointer", display: "flex" }}>
+                        <X size={14} color="#6B7280" />
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    onClick={triggerScan}
+                    className="action-btn"
+                    title="Scan Career Portals"
+                    style={{ background: "transparent", border: "1.5px solid rgba(255,255,255,0.65)", borderRadius: 8, width: 38, height: 38, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+                  >
+                    <QrCode size={20} color="#FFFFFF" strokeWidth={1.8} />
+                  </button>
+                </div>
+
+                {/* Sub-tabs Row (Home | Jobs | Companies | Internships) */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 -16px", padding: "0 12px" }}>
+                  {["Home", "Jobs", "Companies", "Internships"].map(tab => (
+                    <button
+                      key={tab}
+                      onClick={() => setHomeSubTab(tab)}
+                      style={{
+                        flex: 1,
+                        background: "transparent",
+                        border: "none",
+                        borderBottom: homeSubTab === tab ? "2.5px solid #FFFFFF" : "2.5px solid transparent",
+                        color: homeSubTab === tab ? "#FFFFFF" : "rgba(255,255,255,0.85)",
+                        fontSize: 12.5,
+                        fontWeight: homeSubTab === tab ? 700 : 500,
+                        padding: "8px 4px 10px",
+                        cursor: "pointer"
+                      }}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Find Your Next Job Hero Banner (Matches User 1st Mockup) */}
+              <div className="section-pad">
+                <div style={{ background: "linear-gradient(120deg, #FFFFFF 0%, #E6F7F6 60%, #CCF2F0 100%)", borderRadius: 18, padding: "18px 20px", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <h2 style={{ fontSize: 21, fontWeight: 800, color: "var(--text-main)", margin: 0, lineHeight: 1.15, fontFamily: "var(--font-heading)" }}>
+                      Find Your <br />
+                      <span style={{ color: "var(--primary)" }}>Next Job</span>
+                    </h2>
+                    <p style={{ fontSize: 11.5, color: "var(--text-body)", margin: "6px 0 12px", lineHeight: 1.35, maxWidth: 220 }}>
+                      Explore thousands of job opportunities from top companies.
+                    </p>
+                    <button
+                      onClick={() => {
+                        setHomeSubTab("Jobs");
+                        document.getElementById("recommended-jobs-section")?.scrollIntoView({ behavior: "smooth" });
+                      }}
+                      className="action-btn"
+                      style={{ background: "var(--primary)", color: "#FFFFFF", border: "none", borderRadius: 999, padding: "8px 16px", fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}
+                    >
+                      Search Jobs <ArrowRight size={13} />
+                    </button>
+                  </div>
+                  <div style={{ width: 76, height: 76, borderRadius: 20, background: "rgba(0, 169, 165, 0.14)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0, border: "1.5px solid rgba(0, 169, 165, 0.25)" }}>
+                    <Briefcase size={30} color="var(--primary)" />
+                    <span style={{ fontSize: 9.5, fontWeight: 800, color: "var(--primary)", marginTop: 4 }}>{computedJobs.length} Matches</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Quick Job Type Filter Tiles (Full Time | Part Time | Remote | Fresher) */}
+              <div className="section-pad">
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+                  {[
+                    { id: "Full Time", label: "Full Time", icon: Briefcase },
+                    { id: "Part Time", label: "Part Time", icon: Clock },
+                    { id: "Remote", label: "Remote", icon: Laptop },
+                    { id: "Fresher", label: "Fresher", icon: TrendingUp }
+                  ].map(item => {
+                    const active = jobTypeFilter === item.id;
+                    const IconComp = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => setJobTypeFilter(active ? "All" : item.id)}
+                        className="action-btn"
+                        style={{
+                          background: active ? "var(--primary-light)" : "#FFFFFF",
+                          border: `1px solid ${active ? "var(--primary)" : "var(--border-color)"}`,
+                          borderRadius: 14,
+                          padding: "10px 6px",
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 6,
+                          boxShadow: "var(--shadow-sm)"
+                        }}
+                      >
+                        <div style={{ width: 32, height: 32, borderRadius: 999, background: active ? "var(--primary)" : "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                          <IconComp size={15} color={active ? "#FFFFFF" : "var(--primary)"} />
+                        </div>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, color: active ? "var(--primary)" : "var(--text-main)" }}>
+                          {item.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Recommended Jobs for You (Matches User 1st Mockup) */}
+              <div id="recommended-jobs-section" className="section-pad">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                  <h2 style={{ fontSize: 15.5, fontWeight: 800, color: "var(--text-main)", margin: 0, fontFamily: "var(--font-heading)" }}>
+                    Recommended Jobs for You
+                  </h2>
+                  <button
+                    onClick={() => {
+                      setJobTypeFilter("All");
+                      setShowAllJobs(!showAllJobs);
+                    }}
+                    style={{ background: "none", border: "none", color: "var(--primary)", fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}
+                  >
+                    {showAllJobs ? "Show Less" : "View All"} <ArrowRight size={13} />
+                  </button>
+                </div>
+
+                <div className="jobs-grid">
+                  {computedJobs
+                    .filter(job => {
+                      if (homeSubTab === "Internships") {
+                        return job.role.toLowerCase().includes("intern") || job.experience.toLowerCase().includes("fresher");
+                      }
+                      if (homeSubTab === "Companies") {
+                        return job.matchScore >= 70;
+                      }
+                      return true;
+                    })
+                    .filter(job => {
+                      if (jobTypeFilter === "Remote") return job.location.toLowerCase().includes("remote") || job.location.toLowerCase().includes("hybrid");
+                      if (jobTypeFilter === "Fresher") return job.experience.toLowerCase().includes("fresher") || job.experience.toLowerCase().includes("0");
+                      if (jobTypeFilter === "Part Time") return job.role.toLowerCase().includes("intern") || job.experience.toLowerCase().includes("0");
+                      return true;
+                    })
+                    .filter(job => {
+                      if (!homeSearch.trim()) return true;
+                      const q = homeSearch.toLowerCase();
+                      return (
+                        job.company.toLowerCase().includes(q) ||
+                        job.role.toLowerCase().includes(q) ||
+                        job.location.toLowerCase().includes(q) ||
+                        job.jd.skills.some(s => s.toLowerCase().includes(q))
+                      );
+                    })
+                    .slice(0, showAllJobs ? undefined : 4)
+                    .map(job => {
+                      const isSaved = savedJobIds.includes(job.id);
+                      return (
+                        <div
+                          key={job.id}
+                          className="glass-card"
+                          style={{ background: "#FFFFFF", borderRadius: 16, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}
+                        >
+                          <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+                            {/* Company Logo Box */}
+                            <div style={{ width: 46, height: 46, borderRadius: 12, background: "#F8FAFA", border: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 16, color: job.accent, flexShrink: 0 }}>
+                              {job.initial || job.company.charAt(0)}
+                            </div>
+
+                            {/* Job Details */}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 6 }}>
+                                <div style={{ minWidth: 0 }}>
+                                  <h3 style={{ fontSize: 14, fontWeight: 700, color: "var(--text-main)", margin: 0 }}>{job.role}</h3>
+                                  <p style={{ fontSize: 11.5, color: "var(--text-body)", margin: "2px 0 0" }}>
+                                    {job.company} • {job.location}
+                                  </p>
+                                </div>
+                                <button
+                                  onClick={() => setSavedJobIds(prev => isSaved ? prev.filter(id => id !== job.id) : [...prev, job.id])}
+                                  style={{ background: "none", border: "none", cursor: "pointer", padding: 2, flexShrink: 0 }}
+                                  title={isSaved ? "Remove bookmark" : "Save job"}
+                                >
+                                  <Bookmark size={16} color={isSaved ? "var(--primary)" : "var(--text-faint)"} fill={isSaved ? "var(--primary)" : "none"} />
+                                </button>
+                              </div>
+
+                              {/* Meta row */}
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: 10.5, color: "var(--text-faint)", marginTop: 6 }}>
+                                <span style={{ display: "flex", alignItems: "center", gap: 3 }}>
+                                  <Briefcase size={11} /> {job.experience}
+                                </span>
+                                <span style={{ display: "flex", alignItems: "center", gap: 3 }}>
+                                  <GraduationCap size={11} /> {job.matchScore}% Match
+                                </span>
+                                {job.salary && (
+                                  <span style={{ fontWeight: 700, color: "var(--text-main)" }}>{job.salary}</span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Skill tags + Apply Now / Tailor Resume row */}
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: 4, borderTop: "1px solid var(--border-color)" }}>
+                            <button
+                              onClick={() => handleOpenResumeBuilder(job)}
+                              className="action-btn"
+                              style={{ background: "var(--primary-light)", border: "none", color: "var(--primary)", borderRadius: 999, padding: "6px 12px", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}
+                            >
+                              <FileText size={11} /> Tailor Resume
+                            </button>
+
+                            <button
+                              onClick={() => triggerHandoff(job)}
+                              className="action-btn"
+                              style={{ background: "var(--primary)", border: "none", color: "#FFFFFF", borderRadius: 999, padding: "7px 16px", fontSize: 11.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 5 }}
+                            >
+                              Apply Now
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+
+                {computedJobs.length > 4 && (
+                  <div style={{ display: "flex", justifyContent: "center", marginTop: 14 }}>
+                    <button
+                      onClick={() => setShowAllJobs(!showAllJobs)}
+                      className="action-btn"
+                      style={{ background: "var(--primary-light)", color: "var(--text-main)", border: "1px solid #D5EEEC", borderRadius: 999, padding: "8px 18px", fontSize: 12, fontWeight: 700 }}
+                    >
+                      {showAllJobs ? "Show Fewer Jobs ↑" : "View More Jobs ↓"}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Match Gauge Card + Career Page Scanner Grid */}
+              <div className="home-top-grid">
+              {/* Match Gauge Card */}
+              <div className="section-pad">
+                <div style={{ background: "#FFF", borderRadius: 16, padding: 18, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{ width: 32, height: 32, borderRadius: 8, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <TrendingUp size={16} color="var(--primary)" />
+                    </div>
+                    <div>
+                      <h3 style={{ fontSize: 14.5, fontWeight: 800, color: "var(--text-main)", margin: 0 }}>Average Match Score</h3>
+                      <p style={{ fontSize: 11, color: "var(--text-faint)", margin: 0 }}>Across target companies</p>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 20, marginTop: 14 }}>
+                    {/* SVG Radial Gauge */}
+                    <div style={{ position: "relative", width: 84, height: 84, flexShrink: 0 }}>
+                      <svg width="84" height="84" viewBox="0 0 84 84">
+                        <circle cx="42" cy="42" r="34" stroke="#EEF0F5" strokeWidth="6.5" fill="transparent" />
+                        <circle 
+                          cx="42" 
+                          cy="42" 
+                          r="34" 
+                          stroke="var(--primary)" 
+                          strokeWidth="7.5" 
+                          fill="transparent" 
+                          strokeDasharray={2 * Math.PI * 34} 
+                          strokeDashoffset={2 * Math.PI * 34 * (1 - averageMatchScore / 100)} 
+                          strokeLinecap="round" 
+                          transform="rotate(-90 42 42)"
+                        />
+                      </svg>
+                      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+                        <span style={{ fontSize: 20, fontWeight: 800, color: "var(--text-main)" }}>{averageMatchScore}%</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style={{ background: "var(--primary-light)", borderRadius: 10, padding: "8px 12px", borderLeft: `3.5px solid var(--primary)` }}>
+                        <p style={{ fontSize: 11.5, color: "var(--primary)", fontWeight: 700, margin: 0 }}>AI Insight</p>
+                        <p style={{ fontSize: 11, color: "var(--text-body)", margin: "2px 0 0", lineHeight: 1.35 }}>
+                          Add <strong>SQL</strong> and <strong>Spring Boot</strong> to increase match rate to 92%.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Career Pages Scanners Monitor */}
+              <div className="section-pad">
+                <div style={{ background: "linear-gradient(135deg, #00A9A5 0%, #008B87 100%)", borderRadius: 16, padding: 18, color: "#FFF", position: "relative", overflow: "hidden", boxShadow: "var(--shadow-sm)", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                  
+                  {/* Radar Circles (active when scanning) */}
+                  {isScanning && (
+                    <div style={{ position: "absolute", right: 28, top: 28, width: 60, height: 60 }}>
+                      <div className="animate-sonar" style={{ width: "100%", height: "100%" }} />
+                      <div className="animate-sonar" style={{ width: "100%", height: "100%", animationDelay: "0.6s" }} />
+                      <div className="animate-sonar" style={{ width: "100%", height: "100%", animationDelay: "1.2s" }} />
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{ width: 34, height: 34, borderRadius: 10, background: "rgba(255,255,255,0.18)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <Building2 size={16} color="#FFFFFF" />
+                    </div>
+                    <div>
+                      <h3 style={{ fontSize: 14.5, fontWeight: 800, margin: 0, color: "#FFF" }}>Career Page Scanner</h3>
+                      <p style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", margin: 0 }}>Watching 7 official portals directly</p>
+                    </div>
+                  </div>
+
+                  <div style={{ marginTop: 14 }}>
+                    {isScanning ? (
+                      <div>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#FFFFFF", marginBottom: 4 }}>
+                          <span>Checking {scanCompany}'s careers index...</span>
+                          <span>{scanProgress}%</span>
+                        </div>
+                        <div style={{ width: "100%", height: 5, background: "rgba(255,255,255,0.25)", borderRadius: 99 }}>
+                          <div style={{ height: "100%", width: `${scanProgress}%`, background: "#FFFFFF", borderRadius: 99, transition: "width 0.25s ease" }} />
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                        <div style={{ flex: 1 }}>
+                          <p style={{ fontSize: 11.5, color: "#FFFFFF", margin: 0 }}>
+                            {hasScannedOnce ? "Last scan completed just now." : "Last checked: 20 mins ago (robots.txt OK)"}
+                          </p>
+                          <span style={{ fontSize: 9.5, color: "rgba(255,255,255,0.85)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.02em" }}>
+                            No auto-apply. Fully compliant.
+                          </span>
+                        </div>
+                        <button 
+                          onClick={triggerScan} 
+                          className="action-btn"
+                          style={{ padding: "8px 14px", borderRadius: 10, background: "#FFFFFF", border: "none", color: "var(--primary)", fontSize: 11.5, fontWeight: 800, display: "flex", alignItems: "center", gap: 5, cursor: "pointer", flexShrink: 0 }}
+                        >
+                          <Play size={10} fill="var(--primary)" /> Scan Now
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              </div>
+
+              {/* Interview Prep Mock Tests Dashboard Banner */}
+              <div className="section-pad">
+                <div style={{ background: "white", borderRadius: 16, padding: 16, boxShadow: "var(--shadow-sm)", border: "1px solid var(--border-color)" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <div style={{ width: 30, height: 30, borderRadius: 8, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        <GraduationCap size={16} color="var(--primary)" />
+                      </div>
+                      <h3 style={{ fontSize: 13.5, fontWeight: 800, color: "var(--text-main)", margin: 0 }}>Practice Interview Mock Tests</h3>
+                    </div>
+                    <span style={{ fontSize: 9.5, fontWeight: 700, color: "var(--primary)", background: "var(--primary-light)", padding: "2px 6px", borderRadius: 4 }}>NEW</span>
+                  </div>
+                  <p style={{ fontSize: 11, color: "var(--text-body)", margin: "0 0 12px", lineHeight: 1.4 }}>
+                    Practice MCQ tests tailored for TCS, Amazon, and Deloitte. **Score 80%+** to instantly add the reward skill to your Master Profile!
+                  </p>
+                  
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTestKey("TCS");
+                        setTestQuestionIdx(0);
+                        setSelectedAnswerIdx(null);
+                        setTestExplanationVisible(false);
+                        setTestCorrectCount(0);
+                        setTestSubmitted(false);
+                      }}
+                      className="action-btn"
+                      style={{ flex: 1, padding: "7px 0", borderRadius: 8, background: "var(--blue-light)", color: "var(--blue-dark)", border: "none", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
+                    >
+                      TCS (Java)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTestKey("Amazon");
+                        setTestQuestionIdx(0);
+                        setSelectedAnswerIdx(null);
+                        setTestExplanationVisible(false);
+                        setTestCorrectCount(0);
+                        setTestSubmitted(false);
+                      }}
+                      className="action-btn"
+                      style={{ flex: 1, padding: "7px 0", borderRadius: 8, background: "var(--primary-light)", color: "var(--primary)", border: "none", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
+                    >
+                      Amazon (SysDesign)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTestKey("Deloitte");
+                        setTestQuestionIdx(0);
+                        setSelectedAnswerIdx(null);
+                        setTestExplanationVisible(false);
+                        setTestCorrectCount(0);
+                        setTestSubmitted(false);
+                      }}
+                      className="action-btn"
+                      style={{ flex: 1, padding: "7px 0", borderRadius: 8, background: "var(--teal-bg)", color: "var(--teal)", border: "none", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
+                    >
+                      Deloitte (PowerBI)
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Dynamic Jobs Matches (Moved to Recommended Jobs section above, keeping Match & Scanner + Mock Tests below) */}
+            </div>
+          )}
+
+          {/* 2. RECORDS TRACKER SCREEN */}
+          {screen === "records" && (
+            <div className="screen-pad-bottom">
+              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "18px 20px 24px", borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
+                <h1 style={{ fontSize: 20, fontWeight: 800, color: "#FFFFFF", margin: 0, fontFamily: "var(--font-heading)" }}>
+                  Application Tracker
+                </h1>
+                <p style={{ fontSize: 12.5, color: "rgba(255,255,255,0.85)", marginTop: 4, lineHeight: 1.3 }}>
+                  Monitor the status of your applications, resume history, and interview funnels.
+                </p>
+              </div>
+
+              {/* Status Stats Summary Grid */}
+              <div className="section-pad">
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+                  {[
+                    { label: "Saved", val: applications.filter(a => a.status === "Saved").length, color: "#E0E6F0", text: "var(--text-main)" },
+                    { label: "Applied", val: applications.filter(a => a.status === "Applied").length, color: "var(--blue-light)", text: "var(--blue-dark)" },
+                    { label: "Interview", val: applications.filter(a => a.status === "Interview").length, color: "var(--primary-light)", text: "var(--primary)" },
+                    { label: "Offer", val: applications.filter(a => a.status === "Offer").length, color: "var(--green-bg)", text: "var(--green)" }
+                  ].map(stat => (
+                    <div key={stat.label} style={{ background: "#FFF", borderRadius: 12, padding: "10px 8px", textAlign: "center", boxShadow: "var(--shadow-sm)" }}>
+                      <span style={{ fontSize: 17, fontWeight: 800, color: stat.text }}>{stat.val}</span>
+                      <p style={{ fontSize: 10, color: "var(--text-faint)", margin: "1px 0 0" }}>{stat.label}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Tracker search and CTA */}
+              <div className="section-pad" style={{ display: "flex", gap: 10 }}>
+                <div style={{ flex: 1, background: "white", borderRadius: 12, border: "1px solid var(--border-color)", padding: "10px 14px", display: "flex", alignItems: "center", gap: 8 }}>
+                  <Search size={15} color="var(--text-faint)" />
+                  <input 
+                    type="text" 
+                    placeholder="Search apps..." 
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    style={{ border: "none", outline: "none", fontSize: 12.5, width: "100%", color: "var(--text-main)" }}
+                  />
+                </div>
+                <button 
+                  onClick={() => {
+                    setAddStep(1);
+                    setScreen("add");
+                  }} 
+                  className="action-btn"
+                  style={{ background: "var(--primary)", border: "none", width: 44, height: 44, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center" }}
+                >
+                  <Plus size={20} color="#FFF" />
+                </button>
+              </div>
+
+              {/* Filter Tabs */}
+              <div className="section-pad" style={{ display: "flex", gap: 6, overflowX: "auto" }}>
+                {["All", "Saved", "Applied", "Interview", "Offer", "Rejected"].map(tab => (
+                  <button
+                    key={tab}
+                    onClick={() => setRecordsFilter(tab)}
+                    style={{
+                      border: "none",
+                      padding: "6px 12px",
+                      borderRadius: 20,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      background: recordsFilter === tab ? "var(--primary)" : "#FFF",
+                      color: recordsFilter === tab ? "#FFF" : "var(--text-body)",
+                      cursor: "pointer",
+                      boxShadow: "var(--shadow-sm)",
+                      transition: "all 0.2s"
+                    }}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+
+              {/* List of applications */}
+              <div className="section-pad">
+                <div className="tracker-list-grid">
+                  {applications
+                    .filter(app => recordsFilter === "All" || app.status === recordsFilter)
+                    .filter(app => !searchQuery || app.company.toLowerCase().includes(searchQuery.toLowerCase()) || app.role.toLowerCase().includes(searchQuery.toLowerCase()))
+                    .map(app => (
+                      <div key={app.id} style={{ background: "white", padding: 14, borderRadius: 14, boxShadow: "var(--shadow-sm)", display: "flex", alignItems: "center", gap: 12 }}>
+                        <div style={{ width: 38, height: 38, borderRadius: 10, background: "var(--border-color)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 800, color: "var(--text-body)", flexShrink: 0 }}>
+                          {app.company.charAt(0)}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <h3 style={{ fontSize: 13.5, fontWeight: 700, color: "var(--text-main)", margin: 0 }}>{app.company}</h3>
+                          <p style={{ fontSize: 11.5, color: "var(--text-faint)", margin: "1px 0 0" }}>{app.role} • {app.salary}</p>
+                        </div>
+                        
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                          {/* Dropdown status changer */}
+                          <select 
+                            value={app.status} 
+                            onChange={(e) => {
+                              const nextStatus = e.target.value;
+                              setApplications(prev => prev.map(a => a.id === app.id ? { ...a, status: nextStatus } : a));
+                            }}
+                            style={{ 
+                              border: "none", 
+                              fontSize: 10.5, 
+                              fontWeight: 700, 
+                              borderRadius: 20, 
+                              padding: "4px 8px 4px 6px",
+                              outline: "none",
+                              cursor: "pointer",
+                              background: 
+                                app.status === "Applied" ? "var(--blue-light)" :
+                                app.status === "Interview" ? "var(--primary-light)" :
+                                app.status === "Offer" ? "var(--green-bg)" :
+                                app.status === "Rejected" ? "var(--red-bg)" : "#EEF0F5",
+                              color: 
+                                app.status === "Applied" ? "var(--blue-dark)" :
+                                app.status === "Interview" ? "var(--primary)" :
+                                app.status === "Offer" ? "var(--green)" :
+                                app.status === "Rejected" ? "var(--red)" : "var(--text-body)"
+                            }}
+                          >
+                            <option value="Saved">Saved</option>
+                            <option value="Applied">Applied</option>
+                            <option value="Interview">Interview</option>
+                            <option value="Offer">Offer</option>
+                            <option value="Rejected">Rejected</option>
+                          </select>
+                          <span style={{ fontSize: 9.5, color: "var(--text-faint)" }}>Logged: {app.date}</span>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. ADD APPLICATION WIZARD SCREEN */}
+          {screen === "add" && (
+            <div className="screen-pad-bottom">
+              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "18px 20px 24px", borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <button 
+                    onClick={() => setScreen("records")} 
+                    style={{ background: "rgba(255,255,255,0.15)", border: "none", borderRadius: 999, width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                  >
+                    <ChevronLeft size={16} color="#FFFFFF" />
+                  </button>
+                  <h1 style={{ fontSize: 18, fontWeight: 800, color: "#FFFFFF", margin: 0 }}>Log New Application</h1>
+                </div>
+              </div>
+
+              {/* Steps Progress Header */}
+              <div className="add-form-container">
+              <div style={{ padding: "16px 20px 0" }}>
+                <div style={{ display: "flex", gap: 8 }}>
+                  {[1, 2, 3].map(step => (
+                    <div key={step} style={{ flex: 1, height: 4, borderRadius: 99, background: step <= addStep ? "var(--primary)" : "var(--border-color)", transition: "background 0.3s ease" }} />
+                  ))}
+                </div>
+                <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6 }}>STEP {addStep} OF 3</p>
+              </div>
+
+              {/* Form container */}
+              <div style={{ padding: "12px 20px 0" }}>
+                <form onSubmit={handleSaveManualRecord} style={{ background: "white", borderRadius: 20, padding: 18, boxShadow: "var(--shadow-md)" }}>
+                  
+                  {/* Step 1: Details */}
+                  {addStep === 1 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--text-main)" }}>Company &amp; Role Details</h3>
+                      
+                      <div>
+                        <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 5 }}>Company Name *</label>
+                        <input 
+                          type="text" 
+                          placeholder="e.g. TCS, Deloitte, Wipro" 
+                          required
+                          value={newApp.company}
+                          onChange={(e) => setNewApp({ ...newApp, company: e.target.value })}
+                          style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5, outline: "none" }}
+                        />
+                      </div>
+                      
+                      <div>
+                        <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 5 }}>Job Title / Role *</label>
+                        <input 
+                          type="text" 
+                          placeholder="e.g. Software Engineer (Fresher)" 
+                          required
+                          value={newApp.role}
+                          onChange={(e) => setNewApp({ ...newApp, role: e.target.value })}
+                          style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5, outline: "none" }}
+                        />
+                      </div>
+
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                        <div>
+                          <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 5 }}>Salary LPA</label>
+                          <input 
+                            type="text" 
+                            placeholder="e.g. ₹4.2 LPA" 
+                            value={newApp.salary}
+                            onChange={(e) => setNewApp({ ...newApp, salary: e.target.value })}
+                            style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5, outline: "none" }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 5 }}>Location</label>
+                          <input 
+                            type="text" 
+                            placeholder="e.g. Bangalore (Hybrid)" 
+                            value={newApp.location}
+                            onChange={(e) => setNewApp({ ...newApp, location: e.target.value })}
+                            style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5, outline: "none" }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Step 2: Status selection */}
+                  {addStep === 2 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--text-main)" }}>Application Status</h3>
+                      <p style={{ fontSize: 11.5, color: "var(--text-body)" }}>Choose current progress level:</p>
+                      
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        {["Saved", "Applied", "Interview", "Offer", "Rejected"].map(opt => (
+                          <div 
+                            key={opt} 
+                            onClick={() => setNewApp({ ...newApp, status: opt })}
+                            style={{ 
+                              display: "flex", 
+                              alignItems: "center", 
+                              justifyContent: "space-between", 
+                              padding: "11px 14px", 
+                              borderRadius: 12, 
+                              border: `1.5px solid ${newApp.status === opt ? "var(--primary)" : "var(--border-color)"}`, 
+                              background: newApp.status === opt ? "var(--primary-light)" : "white",
+                              cursor: "pointer"
+                            }}
+                          >
+                            <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text-main)" }}>{opt}</span>
+                            <div style={{ width: 16, height: 16, borderRadius: 99, border: `2px solid ${newApp.status === opt ? "var(--primary)" : "var(--text-faint)"}`, background: newApp.status === opt ? "var(--primary)" : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                              {newApp.status === opt && <Check size={10} color="white" strokeWidth={3} />}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Step 3: Resume upload/notes */}
+                  {addStep === 3 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--text-main)" }}>Resume &amp; Reference Links</h3>
+                      
+                      <div style={{ border: "2px dashed var(--primary)", borderRadius: 14, padding: 20, textAlign: "center", background: "var(--primary-light)" }}>
+                        <UploadCloud size={24} color="var(--primary)" style={{ margin: "0 auto 6px" }} />
+                        <p style={{ fontSize: 12, fontWeight: 700, color: "var(--text-main)", margin: 0 }}>Attach Applied Resume</p>
+                        <p style={{ fontSize: 10, color: "var(--text-faint)", margin: "3px 0 0" }}>Automatically ties master resume configurations (PDF / ATS-friendly)</p>
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 5 }}>Direct Job Posting URL (Optional)</label>
+                        <input 
+                          type="url" 
+                          placeholder="e.g. tcs.com/careers/job/ninja-12" 
+                          value={newApp.link}
+                          onChange={(e) => setNewApp({ ...newApp, link: e.target.value })}
+                          style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5, outline: "none" }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 5 }}>Referral / Personal Notes</label>
+                        <textarea 
+                          placeholder="Add recruiter contact, referral details, or offline application responses here..." 
+                          value={newApp.notes}
+                          onChange={(e) => setNewApp({ ...newApp, notes: e.target.value })}
+                          rows={3}
+                          style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5, outline: "none", fontFamily: "inherit" }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Actions buttons */}
+                  <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
+                    {addStep > 1 && (
+                      <button 
+                        type="button" 
+                        onClick={() => setAddStep(addStep - 1)}
+                        style={{ flex: 1, padding: "11px 0", borderRadius: 10, border: "1px solid var(--border-color)", background: "transparent", fontSize: 12.5, fontWeight: 700, color: "var(--text-main)", cursor: "pointer" }}
+                      >
+                        Back
+                      </button>
+                    )}
+                    {addStep < 3 ? (
+                      <button 
+                        type="button" 
+                        onClick={() => setAddStep(addStep + 1)}
+                        style={{ flex: 2, padding: "11px 0", borderRadius: 10, border: "none", background: "var(--primary)", fontSize: 12.5, fontWeight: 700, color: "#FFF", cursor: "pointer" }}
+                      >
+                        Continue
+                      </button>
+                    ) : (
+                      <button 
+                        type="submit" 
+                        style={{ flex: 2, padding: "11px 0", borderRadius: 10, border: "none", background: "var(--green)", fontSize: 12.5, fontWeight: 700, color: "#FFF", cursor: "pointer" }}
+                      >
+                        Save Tracker
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+              </div>
+            </div>
+          )}
+
+          {/* 4. SAATHI AI BILINGUAL CHAT */}
+          {screen === "saathi" && (
+            <div className="saathi-container">
+              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "18px 20px 24px", borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
+                <h1 style={{ fontSize: 20, fontWeight: 800, color: "#FFFFFF", margin: 0, fontFamily: "var(--font-heading)", display: "flex", alignItems: "center", gap: 8 }}>
+                  <Bot size={22} color="#FFF" /> Saathi AI
+                </h1>
+                <p style={{ fontSize: 12.5, color: "rgba(255,255,255,0.85)", marginTop: 4, lineHeight: 1.35 }}>
+                  Talk to your assistant in Hindi/English (Hinglish) to analyze resumes or search career sites.
+                </p>
+              </div>
+
+              {/* Chat Thread */}
+              <div style={{ flex: 1, padding: "20px 20px 0", display: "flex", flexDirection: "column", gap: 14, overflowY: "auto" }}>
+                {chatMessages.map(msg => (
+                  <div key={msg.id} style={{ display: "flex", justifyContent: msg.sender === "user" ? "flex-end" : "flex-start" }}>
+                    {msg.sender === "ai" && (
+                      <div style={{ width: 28, height: 28, borderRadius: 99, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", marginRight: 8, flexShrink: 0 }}>
+                        <Bot size={14} color="var(--primary)" />
+                      </div>
+                    )}
+                    <div style={{ 
+                      maxWidth: "75%", 
+                      background: msg.sender === "user" ? "var(--primary)" : "white",
+                      color: msg.sender === "user" ? "white" : "var(--text-main)",
+                      borderRadius: 16,
+                      padding: "10px 14px",
+                      fontSize: 12.5,
+                      lineHeight: 1.45,
+                      boxShadow: msg.sender === "ai" ? "var(--shadow-sm)" : "none"
+                    }}>
+                      {msg.text}
+                      
+                      {msg.action && msg.jobLink && (
+                        <button
+                          onClick={() => handleOpenResumeBuilder(msg.jobLink)}
+                          className="action-btn"
+                          style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10, padding: "8px 12px", borderRadius: 10, background: "var(--primary-light)", color: "var(--primary)", border: "none", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                        >
+                          <FileText size={12} /> Tailor Resume for {msg.jobLink.company}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Suggestion Chips */}
+              <div style={{ padding: "14px 20px 0", display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {[
+                  "Scan career sites now",
+                  "Missing skills details",
+                  "Help me write TCS Resume"
+                ].map(chip => (
+                  <button 
+                    key={chip} 
+                    onClick={() => handleSendChatMessage(chip)}
+                    style={{ border: "none", background: "var(--primary-light)", color: "var(--primary)", fontSize: 11, fontWeight: 700, padding: "6px 12px", borderRadius: 20, cursor: "pointer" }}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+
+              {/* Sticky Chat Input */}
+              <div className="saathi-input-wrap">
+                <div style={{ background: "white", padding: "6px 6px 6px 14px", borderRadius: 99, display: "flex", alignItems: "center", gap: 10, boxShadow: "var(--shadow-lg)" }}>
+                  <input 
+                    type="text" 
+                    placeholder="Ask Saathi in Hindi/English..."
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleSendChatMessage()}
+                    style={{ border: "none", outline: "none", fontSize: 13, flex: 1, color: "var(--text-main)" }}
+                  />
+                  <button style={{ width: 34, height: 34, borderRadius: 99, background: "var(--border-color)", border: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+                    <Mic size={14} color="var(--text-faint)" />
+                  </button>
+                  <button 
+                    onClick={() => handleSendChatMessage()}
+                    className="action-btn"
+                    style={{ width: 34, height: 34, borderRadius: 99, background: "var(--primary)", border: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                  >
+                    <Send size={14} color="white" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 5. MY BOARD (PROFILE & SKILLS MANAGEMENT) */}
+          {screen === "board" && (
+            <div className="screen-pad-bottom">
+              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "20px 20px 48px", borderBottomLeftRadius: 28, borderBottomRightRadius: 28, position: "relative" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <h1 style={{ fontSize: 18, fontWeight: 800, color: "#FFFFFF", margin: 0, fontFamily: "var(--font-heading)" }}>
+                    My Profile Board
+                  </h1>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <button
+                      onClick={() => setAuthScreen("login")}
+                      className="action-btn"
+                      style={{ background: "rgba(255,255,255,0.18)", border: "none", borderRadius: 999, padding: "5px 12px", color: "#FFFFFF", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                    >
+                      Login / Register
+                    </button>
+                    <Settings size={18} color="#FFFFFF" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Profile details card overlapping header */}
+              <div style={{ padding: "0 20px", marginTop: -32 }}>
+                <div style={{ background: "#FFF", borderRadius: 20, padding: 18, boxShadow: "var(--shadow-lg)", display: "flex", alignItems: "center", gap: 14 }}>
+                  <div style={{ width: 50, height: 50, borderRadius: 999, background: "linear-gradient(135deg, var(--primary), var(--blue))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800, color: "#FFFFFF", flexShrink: 0 }}>
+                    {profile.name.charAt(0)}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <h3 style={{ fontSize: 15.5, fontWeight: 800, color: "var(--text-main)", margin: 0 }}>{profile.name}</h3>
+                    <p style={{ fontSize: 11.5, color: "var(--text-faint)", margin: "2px 0 0" }}>{profile.education.degree}</p>
+                    <p style={{ fontSize: 10.5, color: "var(--text-faint)", margin: "1px 0 0" }}>{profile.education.school}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="board-grid">
+              <div className="board-col">
+              {/* Resume Skills Management Section */}
+              <div className="section-pad">
+                <div style={{ background: "white", borderRadius: 16, padding: 16, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }}>
+                  <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--text-main)", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                    <Award size={16} color="var(--primary)" /> Technical Core Skills
+                  </h3>
+                  <p style={{ fontSize: 11, color: "var(--text-faint)", marginBottom: 12 }}>
+                    Click <span style={{ color: "var(--red)", fontWeight: 700 }}>×</span> to remove a skill. Added skills dynamically increase matching score.
+                  </p>
+
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+                    {profile.skills.map(skill => (
+                      <span 
+                        key={skill} 
+                        style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700, background: "var(--primary-light)", color: "var(--primary)", padding: "5px 11px", borderRadius: 20 }}
+                      >
+                        {skill}
+                        <button 
+                          onClick={() => removeProfileSkill(skill)}
+                          style={{ background: "none", border: "none", color: "var(--red)", fontWeight: 800, fontSize: 12, cursor: "pointer", padding: "0 2px" }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Add skill input */}
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <input 
+                      type="text" 
+                      placeholder="Add custom skill (e.g. AWS, React)..." 
+                      id="skillInput"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          addProfileSkill(e.target.value);
+                          e.target.value = "";
+                        }
+                      }}
+                      style={{ flex: 1, padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12, outline: "none" }}
+                    />
+                    <button 
+                      onClick={() => {
+                        const input = document.getElementById("skillInput");
+                        if (input && input.value) {
+                          addProfileSkill(input.value);
+                          input.value = "";
+                        }
+                      }}
+                      style={{ padding: "0 14px", borderRadius: 10, background: "var(--primary)", color: "#FFF", border: "none", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Skill Gaps & Recommended Courses */}
+              <div className="section-pad">
+                <h3 style={{ fontSize: 14.5, fontWeight: 800, color: "var(--text-main)", margin: "0 0 10px", fontFamily: "var(--font-heading)" }}>
+                  Close Your Skill Gaps
+                </h3>
+                
+                <div className="courses-grid">
+                  {SUGGESTED_COURSES.map(course => {
+                    const hasSkill = profile.skills.some(s => s.toLowerCase() === course.skill.toLowerCase());
+                    return (
+                      <div 
+                        key={course.id} 
+                        style={{ 
+                          background: "#FFF", 
+                          borderRadius: 16, 
+                          padding: 14, 
+                          boxShadow: "var(--shadow-sm)", 
+                          borderLeft: `4px solid ${course.color}`,
+                          opacity: hasSkill ? 0.6 : 1,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 12
+                        }}
+                      >
+                        <div style={{ flex: 1 }}>
+                          <span style={{ fontSize: 9.5, fontWeight: 700, color: "#FFFFFF", background: course.color, padding: "2px 6px", borderRadius: 4 }}>
+                            {course.skill}
+                          </span>
+                          <h4 style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text-main)", margin: "5px 0 2px" }}>{course.name}</h4>
+                          <p style={{ fontSize: 10.5, color: "var(--text-faint)", margin: 0 }}>{course.provider} • {course.meta}</p>
+                        </div>
+
+                        <div style={{ textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, flexShrink: 0 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                            <span style={{ fontSize: 13, fontWeight: 800 }}>{course.price}</span>
+                            <span style={{ fontSize: 10.5, color: "var(--text-faint)", textDecoration: "line-through" }}>{course.was}</span>
+                          </div>
+                          
+                          {hasSkill ? (
+                            <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--green)", display: "flex", alignItems: "center", gap: 3 }}>
+                              <CheckCircle2 size={12} /> Completed
+                            </span>
+                          ) : (
+                            <button 
+                              onClick={() => addProfileSkill(course.skill)}
+                              className="action-btn"
+                              style={{ border: "none", background: "var(--green-bg)", color: "var(--green)", fontSize: 11, fontWeight: 800, padding: "5px 10px", borderRadius: 8, cursor: "pointer" }}
+                            >
+                              Add to Profile
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Interview Prep Mock Tests Profile Section */}
+              <div className="section-pad">
+                <div style={{ background: "white", borderRadius: 16, padding: 16, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }}>
+                  <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--text-main)", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                    <GraduationCap size={16} color="var(--primary)" /> Mock Test &amp; Interview Prep
+                  </h3>
+                  <p style={{ fontSize: 11, color: "var(--text-faint)", marginBottom: 12 }}>
+                    Pass target company practice tests with 80%+ to unlock new skills and improve match score.
+                  </p>
+
+                  <div className="tests-grid">
+                    {[
+                      { key: "TCS", title: "TCS Software Engineer Quiz", skill: "Java", bg: "var(--blue-light)", color: "var(--blue-dark)", sub: "Programming, OOPs & SQL" },
+                      { key: "Amazon", title: "Amazon SDE-1 Practice Test", skill: "System Design", bg: "var(--primary-light)", color: "var(--primary)", sub: "DSA & System Architecture" },
+                      { key: "Deloitte", title: "Deloitte Analyst Test", skill: "Power BI", bg: "var(--teal-bg)", color: "var(--teal)", sub: "SQL Queries & Excel Data" }
+                    ].map(test => {
+                      const hasSkill = profile.skills.some(s => s.toLowerCase() === test.skill.toLowerCase());
+                      return (
+                        <div key={test.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderRadius: 12, border: "1px solid var(--border-color)" }}>
+                          <div>
+                            <span style={{ fontSize: 9, fontWeight: 700, background: test.bg, color: test.color, padding: "2px 6px", borderRadius: 4 }}>
+                              {test.skill} reward
+                            </span>
+                            <h4 style={{ fontSize: 12, fontWeight: 700, color: "var(--text-main)", margin: "4px 0 2px" }}>{test.title}</h4>
+                            <p style={{ fontSize: 10, color: "var(--text-faint)", margin: 0 }}>{test.sub}</p>
+                          </div>
+                          
+                          {hasSkill ? (
+                            <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--green)", display: "flex", alignItems: "center", gap: 3 }}>
+                              <CheckCircle2 size={12} /> Passed
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveTestKey(test.key);
+                                setTestQuestionIdx(0);
+                                setSelectedAnswerIdx(null);
+                                setTestExplanationVisible(false);
+                                setTestCorrectCount(0);
+                                setTestSubmitted(false);
+                              }}
+                              className="action-btn"
+                              style={{ border: "none", background: "var(--primary)", color: "#FFF", fontSize: 10.5, fontWeight: 800, padding: "6px 12px", borderRadius: 8, cursor: "pointer" }}
+                            >
+                              Start
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Master Profile General Sections */}
+              </div>
+              <div className="board-col">
+              <div className="section-pad">
+                <h3 style={{ fontSize: 14.5, fontWeight: 800, color: "var(--text-main)", margin: "0 0 10px", fontFamily: "var(--font-heading)" }}>
+                  Master Profile Sections
+                </h3>
+                
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {[
+                    { label: "Education & Academy Details", desc: "B.Tech Computer Science (RVCE) · 8.45 CGPA", icon: GraduationCap, color: "var(--blue)" },
+                    { label: "Academic Mini-Projects (2)", desc: "Microservices backend, local storage career tracker", icon: Briefcase, color: "var(--primary)" },
+                    { label: "Internship & Workspace Experience", desc: "Software Engineer Intern at InnovateTech Solutions", icon: Building2, color: "var(--green)" }
+                  ].map((sec, idx) => (
+                    <div key={idx} style={{ background: "white", padding: 14, borderRadius: 14, boxShadow: "var(--shadow-sm)", display: "flex", alignItems: "center", gap: 12 }}>
+                      <div style={{ width: 34, height: 34, borderRadius: 10, background: "var(--border-color)", display: "flex", alignItems: "center", justifyContents: "center", flexShrink: 0 }}>
+                        <sec.icon size={16} color={sec.color} style={{ margin: "0 auto" }} />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <h4 style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text-main)", margin: 0 }}>{sec.label}</h4>
+                        <p style={{ fontSize: 10.5, color: "var(--text-faint)", margin: "2px 0 0" }}>{sec.desc}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              </div>
+              </div>
+            </div>
+          )}
+
+          </div>
+        </div>
+
+        {/* ---------------------------------------------------------
+            RESUME TAILORING DRAWER SCREEN
+            --------------------------------------------------------- */}
+        {isResumeCustomizing && activeJob && (
+          <div className="fade-in overlay-drawer">
+            <div className="overlay-drawer-card">
+            
+            {/* Header */}
+            <div style={{ background: "var(--header-bg)", padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button 
+                  onClick={() => setIsResumeCustomizing(false)} 
+                  style={{ background: "rgba(255,255,255,0.15)", border: "none", width: 28, height: 28, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                >
+                  <ChevronLeft size={16} color="#FFFFFF" />
+                </button>
+                <div style={{ color: "#FFF" }}>
+                  <h2 style={{ fontSize: 14.5, fontWeight: 800, margin: 0 }}>AI Resume Tailoring</h2>
+                  <p style={{ fontSize: 10.5, color: "#9299A8", margin: 0 }}>Tailoring for {activeJob.company}</p>
+                </div>
+              </div>
+
+              {/* Radial Score Indicator */}
+              <div style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,0.1)", padding: "4px 10px", borderRadius: 20 }}>
+                <Sparkles size={11} color="#5EEAD4" />
+                <span style={{ fontSize: 11, fontWeight: 800, color: "#FFF" }}>{activeJob.matchScore}% Match</span>
+              </div>
+            </div>
+
+            {/* Selector Tabs */}
+            <div style={{ display: "flex", background: "white", borderBottom: "1px solid var(--border-color)" }}>
+              <button 
+                onClick={() => setResumeTab("resume")}
+                style={{ flex: 1, padding: "12px 0", border: "none", borderBottom: `2.5px solid ${resumeTab === "resume" ? "var(--primary)" : "transparent"}`, background: "transparent", fontSize: 12.5, fontWeight: 700, color: resumeTab === "resume" ? "var(--primary)" : "var(--text-faint)", cursor: "pointer" }}
+              >
+                Tailored Resume
+              </button>
+              <button 
+                onClick={() => setResumeTab("cover")}
+                style={{ flex: 1, padding: "12px 0", border: "none", borderBottom: `2.5px solid ${resumeTab === "cover" ? "var(--primary)" : "transparent"}`, background: "transparent", fontSize: 12.5, fontWeight: 700, color: resumeTab === "cover" ? "var(--primary)" : "var(--text-faint)", cursor: "pointer" }}
+              >
+                Cover Letter
+              </button>
+            </div>
+
+            {/* Editable Content */}
+            <div style={{ flex: 1, overflowY: "auto", padding: "16px 20px" }}>
+              
+              {/* Tab 1: Resume Tailoring Summary and preview */}
+              {resumeTab === "resume" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  <div style={{ background: "white", padding: 14, borderRadius: 14, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }}>
+                    <h3 style={{ fontSize: 12, fontWeight: 800, color: "var(--text-main)", marginBottom: 6 }}>AI Optimized Professional Summary</h3>
+                    <p style={{ fontSize: 10.5, color: "var(--text-faint)", marginBottom: 8 }}>Keyword optimized to match {activeJob.company}'s job description.</p>
+                    <textarea 
+                      value={resumeSummary}
+                      onChange={(e) => setResumeSummary(e.target.value)}
+                      rows={5}
+                      style={{ width: "100%", padding: 10, borderRadius: 8, border: "1px solid var(--border-color)", fontSize: 12, outline: "none", fontFamily: "inherit", lineHeight: 1.45 }}
+                    />
+                  </div>
+
+                  {/* ATS Check Panel */}
+                  <div style={{ background: "white", padding: 14, borderRadius: 14, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }}>
+                    <h3 style={{ fontSize: 12, fontWeight: 800, color: "var(--text-main)", marginBottom: 8 }}>ATS Keyword Alignment</h3>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, color: "var(--text-faint)" }}>
+                        <span>Required JD Skills</span>
+                        <span>Status</span>
+                      </div>
+                      
+                      {activeJob.jd.skills.map(skill => {
+                        const isMatch = profile.skills.some(s => s.toLowerCase() === skill.toLowerCase());
+                        return (
+                          <div key={skill} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11.5 }}>
+                            <span style={{ fontWeight: 600 }}>{skill}</span>
+                            {isMatch ? (
+                              <span style={{ color: "var(--green)", fontWeight: 700, display: "flex", alignItems: "center", gap: 3 }}>
+                                <Check size={12} strokeWidth={3} /> Matched
+                              </span>
+                            ) : (
+                              <button 
+                                onClick={() => addProfileSkill(skill)}
+                                style={{ background: "none", border: "none", color: "var(--primary)", fontWeight: 800, fontSize: 11, cursor: "pointer" }}
+                              >
+                                + Add missing skill
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Tailwind preview of output */}
+                  <div style={{ background: "white", padding: 14, borderRadius: 14, border: "1px solid var(--border-color)" }}>
+                    <h3 style={{ fontSize: 12, fontWeight: 800, color: "var(--text-main)", marginBottom: 8 }}>Print &amp; Export Preview</h3>
+                    <p style={{ fontSize: 10.5, color: "var(--text-faint)", lineHeight: 1.4 }}>
+                      Exports as an ATS-compliant, single-column, standard format resume containing your tailored summary and targeted project bullets.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Tab 2: Tailored Cover letter */}
+              {resumeTab === "cover" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  <div style={{ background: "white", padding: 14, borderRadius: 14, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }}>
+                    <h3 style={{ fontSize: 12, fontWeight: 800, color: "var(--text-main)", marginBottom: 6 }}>Tailored Cover Letter (Editable)</h3>
+                    <p style={{ fontSize: 10.5, color: "var(--text-faint)", marginBottom: 8 }}>3-paragraph direct application cover letter addressing {activeJob.company}.</p>
+                    <textarea 
+                      value={coverLetterText}
+                      onChange={(e) => setCoverLetterText(e.target.value)}
+                      rows={14}
+                      style={{ width: "100%", padding: 10, borderRadius: 8, border: "1px solid var(--border-color)", fontSize: 11.5, outline: "none", fontFamily: "inherit", lineHeight: 1.45 }}
+                    />
+                  </div>
+                </div>
+              )}
+
+            </div>
+
+            {/* Bottom Download Bar */}
+            <div style={{ background: "white", padding: "14px 20px", borderTop: "1px solid var(--border-color)", display: "flex", gap: 10 }}>
+              <button 
+                onClick={() => setIsResumeCustomizing(false)} 
+                style={{ flex: 1, padding: "12px 0", borderRadius: 10, border: "1px solid var(--border-color)", background: "transparent", color: "var(--text-main)", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}
+              >
+                Cancel
+              </button>
+              
+              <button 
+                onClick={handleDownloadPDF} 
+                className="action-btn"
+                style={{ flex: 2, padding: "12px 0", borderRadius: 10, border: "none", background: "var(--primary)", color: "#FFF", fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+              >
+                <Download size={14} /> Download PDF Resume
+              </button>
+            </div>
+            </div>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------
+            HANDOFF REDIRECT DIALOG MODAL
+            --------------------------------------------------------- */}
+        {showHandoffModal && handoffJob && (
+          <div className="fade-in handoff-modal-backdrop" style={{ background: "rgba(10,22,40,0.6)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+            <div style={{ background: "#FFF", borderRadius: 20, padding: 20, width: "100%", maxWidth: 360, boxShadow: "var(--shadow-lg)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+                <div style={{ width: 40, height: 40, borderRadius: 10, background: "var(--green-bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <ShieldCheck size={20} color="var(--green)" />
+                </div>
+                <button onClick={() => setShowHandoffModal(false)} style={{ background: "none", border: "none", color: "var(--text-faint)", cursor: "pointer" }}>
+                  <X size={18} />
+                </button>
+              </div>
+
+              <h3 style={{ fontSize: 15.5, fontWeight: 800, color: "var(--text-main)", margin: 0 }}>
+                Handoff to {handoffJob.company} Careers
+              </h3>
+              <p style={{ fontSize: 11.5, color: "var(--text-body)", margin: "6px 0 14px", lineHeight: 1.45 }}>
+                We are redirecting you directly to the official job posting:
+                <br />
+                <code style={{ fontSize: 10.5, color: "var(--primary)", display: "block", background: "var(--primary-light)", padding: "4px 8px", borderRadius: 6, marginTop: 6, overflowX: "auto" }}>
+                  {handoffJob.careerUrl}
+                </code>
+              </p>
+
+              <div style={{ background: "var(--bg-phone)", borderRadius: 12, padding: 12, marginBottom: 16 }}>
+                <p style={{ fontSize: 11, color: "var(--text-body)", margin: 0, display: "flex", gap: 6, alignItems: "flex-start" }}>
+                  <Info size={13} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>
+                    To comply with terms of service and bypass Workday CAPTCHAs, you will upload the resume manually.
+                  </span>
+                </p>
+              </div>
+
+              {copiedResumeBadge && (
+                <div style={{ display: "flex", alignItems: "center", gap: 6, background: "var(--green-bg)", padding: "8px 10px", borderRadius: 8, color: "var(--green)", fontSize: 11, fontWeight: 700, marginBottom: 14 }}>
+                  <Check size={14} /> Resume PDF saved to downloads!
+                </div>
+              )}
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <a 
+                  href={`https://${handoffJob.careerUrl}`} 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  onClick={() => {
+                    // Log it as applied when user clicks the external link
+                    setApplications(prev => prev.map(
+                      app => app.company.toLowerCase() === handoffJob.company.toLowerCase() && app.role.toLowerCase() === handoffJob.role.toLowerCase() 
+                        ? { ...app, status: "Applied" } 
+                        : app
+                    ));
+                    
+                    // Show confirmation
+                    setCopiedResumeBadge(true);
+                    setTimeout(() => {
+                      setCopiedResumeBadge(false);
+                      setShowHandoffModal(false);
+                    }, 2500);
+                  }}
+                  className="action-btn"
+                  style={{ width: "100%", padding: "12px 0", borderRadius: 10, background: "var(--primary)", color: "#FFF", border: "none", fontSize: 12.5, fontWeight: 800, textAlign: "center", textDecoration: "none", display: "block" }}
+                >
+                  Open Official Job Page
+                </a>
+                
+                <button 
+                  onClick={() => {
+                    handleOpenResumeBuilder(handoffJob);
+                    setShowHandoffModal(false);
+                  }}
+                  style={{ width: "100%", padding: "12px 0", borderRadius: 10, background: "transparent", border: "1px solid var(--border-color)", color: "var(--text-body)", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                >
+                  Edit Tailored Resume First
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------
+            MOCK INTERVIEW TEST OVERLAY WIDGET
+            --------------------------------------------------------- */}
+        {activeTestKey && (
+          <div className="fade-in overlay-drawer" style={{ zIndex: 95 }}>
+            <div className="overlay-drawer-card">
+            
+            {/* Header */}
+            <div style={{ background: "var(--header-bg)", padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button 
+                  type="button"
+                  onClick={() => setActiveTestKey(null)} 
+                  style={{ background: "rgba(255,255,255,0.15)", border: "none", width: 28, height: 28, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                >
+                  <X size={15} color="#FFFFFF" />
+                </button>
+                <div style={{ color: "#FFF" }}>
+                  <h2 style={{ fontSize: 14, fontWeight: 800, margin: 0 }}>{MOCK_TESTS[activeTestKey].title}</h2>
+                  <p style={{ fontSize: 10, color: "#9299A8", margin: 0 }}>{MOCK_TESTS[activeTestKey].subject}</p>
+                </div>
+              </div>
+              
+              <div style={{ display: "flex", alignItems: "center", gap: 5, background: "rgba(255,255,255,0.1)", padding: "4px 10px", borderRadius: 20 }}>
+                <Award size={12} color="#FFD700" />
+                <span style={{ fontSize: 10, fontWeight: 800, color: "#FFF" }}>Reward: {MOCK_TESTS[activeTestKey].rewardSkill} Skill</span>
+              </div>
+            </div>
+
+            {/* Test Content */}
+            <div style={{ flex: 1, overflowY: "auto", padding: "20px 20px" }}>
+              {!testSubmitted ? (
+                // Question Flow
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  
+                  {/* Progress Indicators */}
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--text-faint)", marginBottom: 4 }}>
+                      <span>Question {testQuestionIdx + 1} of {MOCK_TESTS[activeTestKey].questions.length}</span>
+                      <span>Correct: {testCorrectCount}</span>
+                    </div>
+                    <div style={{ width: "100%", height: 5, background: "var(--border-color)", borderRadius: 99 }}>
+                      <div style={{ height: "100%", width: `${((testQuestionIdx + 1) / MOCK_TESTS[activeTestKey].questions.length) * 100}%`, background: "var(--primary)", borderRadius: 99, transition: "width 0.25s ease" }} />
+                    </div>
+                  </div>
+
+                  {/* Question box */}
+                  <div style={{ background: "white", padding: 16, borderRadius: 16, boxShadow: "var(--shadow-sm)", border: "1px solid var(--border-color)" }}>
+                    <p style={{ fontSize: 13.5, fontWeight: 800, color: "var(--text-main)", lineHeight: 1.45, margin: 0 }}>
+                      {MOCK_TESTS[activeTestKey].questions[testQuestionIdx].question}
+                    </p>
+                  </div>
+
+                  {/* Options */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    {MOCK_TESTS[activeTestKey].questions[testQuestionIdx].options.map((opt, oIdx) => {
+                      const isCorrectAnswer = oIdx === MOCK_TESTS[activeTestKey].questions[testQuestionIdx].correct;
+                      const isSelected = oIdx === selectedAnswerIdx;
+                      
+                      let optionBg = "white";
+                      let optionBorder = "var(--border-color)";
+                      let optionColor = "var(--text-main)";
+                      
+                      if (testExplanationVisible) {
+                        if (isCorrectAnswer) {
+                          optionBg = "var(--green-bg)";
+                          optionBorder = "var(--green)";
+                          optionColor = "var(--green)";
+                        } else if (isSelected) {
+                          optionBg = "var(--red-bg)";
+                          optionBorder = "var(--red)";
+                          optionColor = "var(--red)";
+                        }
+                      } else if (isSelected) {
+                        optionBg = "var(--primary-light)";
+                        optionBorder = "var(--primary)";
+                      }
+
+                      return (
+                        <button
+                          key={oIdx}
+                          type="button"
+                          disabled={testExplanationVisible}
+                          onClick={() => {
+                            setSelectedAnswerIdx(oIdx);
+                            setTestExplanationVisible(true);
+                            if (isCorrectAnswer) {
+                              setTestCorrectCount(prev => prev + 1);
+                            }
+                          }}
+                          style={{
+                            width: "100%",
+                            padding: "12px 14px",
+                            borderRadius: 12,
+                            border: `1.5px solid ${optionBorder}`,
+                            background: optionBg,
+                            color: optionColor,
+                            fontSize: 12.5,
+                            fontWeight: 600,
+                            textAlign: "left",
+                            cursor: testExplanationVisible ? "default" : "pointer",
+                            transition: "all 0.15s ease",
+                            outline: "none"
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <span style={{ flex: 1 }}>{opt}</span>
+                            {testExplanationVisible && isCorrectAnswer && <CheckCircle2 size={15} color="var(--green)" />}
+                            {testExplanationVisible && isSelected && !isCorrectAnswer && <AlertCircle size={15} color="var(--red)" />}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Explanation panel */}
+                  {testExplanationVisible && (
+                    <div className="slide-up" style={{ background: "white", padding: 14, borderRadius: 14, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }}>
+                      <p style={{ fontSize: 11, color: "var(--text-faint)", fontWeight: 700, textTransform: "uppercase", margin: "0 0 4px" }}>AI Explanation</p>
+                      <p style={{ fontSize: 11.5, color: "var(--text-body)", lineHeight: 1.45, margin: "0 0 10px" }}>
+                        {MOCK_TESTS[activeTestKey].questions[testQuestionIdx].explanation}
+                      </p>
+                      
+                      {testQuestionIdx < MOCK_TESTS[activeTestKey].questions.length - 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTestQuestionIdx(prev => prev + 1);
+                            setSelectedAnswerIdx(null);
+                            setTestExplanationVisible(false);
+                          }}
+                          className="action-btn"
+                          style={{ width: "100%", padding: "10px 0", borderRadius: 10, background: "var(--primary)", color: "#FFF", border: "none", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                        >
+                          Next Question
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTestSubmitted(true);
+                            const finalScore = testCorrectCount;
+                            const rewardSkill = MOCK_TESTS[activeTestKey].rewardSkill;
+                            if (finalScore >= 4) {
+                              addProfileSkill(rewardSkill);
+                              
+                              // Trigger notification
+                              const rewardNotif = {
+                                id: Date.now(),
+                                title: `Unlocked ${rewardSkill} Skill! 🎓`,
+                                body: `Congratulations! You passed the ${activeTestKey} Practice Test. '${rewardSkill}' skill has been added to your profile.`,
+                                time: "Just now",
+                                read: false
+                              };
+                              setNotifications(prev => [rewardNotif, ...prev]);
+                              setActivePush(rewardNotif);
+                            }
+                          }}
+                          className="action-btn"
+                          style={{ width: "100%", padding: "10px 0", borderRadius: 10, background: "var(--green)", color: "#FFF", border: "none", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                        >
+                          Submit Test Results
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                </div>
+              ) : (
+                // Results Screen
+                <div className="slide-up" style={{ background: "white", padding: 20, borderRadius: 20, boxShadow: "var(--shadow-md)", textAlign: "center", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+                  <div style={{ width: 64, height: 64, borderRadius: 999, background: testCorrectCount >= 4 ? "var(--green-bg)" : "var(--red-bg)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
+                    {testCorrectCount >= 4 ? (
+                      <Award size={32} color="var(--green)" />
+                    ) : (
+                      <AlertCircle size={32} color="var(--red)" />
+                    )}
+                  </div>
+
+                  <div>
+                    <h3 style={{ fontSize: 17, fontWeight: 800, color: "var(--text-main)", margin: 0 }}>
+                      {testCorrectCount >= 4 ? "Test Completed Successfully! 🎉" : "Keep Practicing! 🔁"}
+                    </h3>
+                    <p style={{ fontSize: 12, color: "var(--text-faint)", marginTop: 4 }}>
+                      You scored **{testCorrectCount} out of {MOCK_TESTS[activeTestKey].questions.length}** correct answers.
+                    </p>
+                  </div>
+
+                  {testCorrectCount >= 4 ? (
+                    <div style={{ background: "var(--green-bg)", borderRadius: 14, padding: "12px 14px", borderLeft: "4px solid var(--green)", textAlign: "left", width: "100%" }}>
+                      <h4 style={{ fontSize: 12.5, fontWeight: 800, color: "var(--green)", margin: 0 }}>Skill Unlocked</h4>
+                      <p style={{ fontSize: 11.5, color: "var(--text-body)", margin: "4px 0 0", lineHeight: 1.4 }}>
+                        The **{MOCK_TESTS[activeTestKey].rewardSkill}** skill has been officially added to your Master Profile. Your matching scores have been recalculated.
+                      </p>
+                    </div>
+                  ) : (
+                    <div style={{ background: "var(--red-bg)", borderRadius: 14, padding: "12px 14px", borderLeft: "4px solid var(--red)", textAlign: "left", width: "100%" }}>
+                      <h4 style={{ fontSize: 12.5, fontWeight: 800, color: "var(--red)", margin: 0 }}>Pass Criteria Not Met</h4>
+                      <p style={{ fontSize: 11.5, color: "var(--text-body)", margin: "4px 0 0", lineHeight: 1.4 }}>
+                        You need at least **4 out of 5 correct (80%)** to unlock the skill. Try again to boost your score!
+                      </p>
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", gap: 10, width: "100%", marginTop: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTestQuestionIdx(0);
+                        setSelectedAnswerIdx(null);
+                        setTestExplanationVisible(false);
+                        setTestCorrectCount(0);
+                        setTestSubmitted(false);
+                      }}
+                      className="action-btn"
+                      style={{ flex: 1, padding: "11px 0", borderRadius: 10, border: "1px solid var(--border-color)", background: "transparent", color: "var(--text-body)", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}
+                    >
+                      Retake Test
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTestKey(null)}
+                      className="action-btn"
+                      style={{ flex: 1.5, padding: "11px 0", borderRadius: 10, border: "none", background: "var(--primary)", color: "#FFF", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}
+                    >
+                      Close Prep
+                    </button>
+                  </div>
+
+                </div>
+              )}
+            </div>
+
+            </div>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------
+            LOGIN & CREATE ACCOUNT MODAL/PAGE (Matches User 2nd Mockup)
+            --------------------------------------------------------- */}
+        {authScreen && (
+          <div className="fade-in overlay-drawer" style={{ zIndex: 110 }}>
+            <div className="overlay-drawer-card" style={{ maxWidth: 440, background: "var(--header-bg)" }}>
+              {/* Top Teal Header */}
+              <div style={{ padding: "14px 18px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <button
+                    onClick={() => setAuthScreen(null)}
+                    style={{ background: "rgba(255,255,255,0.16)", border: "none", width: 30, height: 30, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                    title="Close"
+                  >
+                    <X size={16} color="#FFFFFF" />
+                  </button>
+                  <div style={{ display: "flex", alignItems: "center", color: "#FFFFFF", fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 20, letterSpacing: "0.02em" }}>
+                    <span>JOBS</span>
+                    <svg width="24" height="20" viewBox="0 0 28 24" fill="none" style={{ margin: "0 -1px" }} aria-hidden="true">
+                      <path d="M2 21L13.5 3L21 15.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d="M13.5 11V21M13.5 11L10.5 14M13.5 11L16.5 14" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d="M18 11L26 21" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
+                    </svg>
+                    <span>THI</span>
+                  </div>
+                </div>
+                <span style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", fontWeight: 600 }}>
+                  {authScreen === "login" ? "Sign In" : "Register"}
+                </span>
+              </div>
+
+              {/* Curved White Body */}
+              <div style={{ flex: 1, overflowY: "auto", background: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: "24px 22px 28px" }}>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 20 }}>
+                  <div style={{ width: 52, height: 52, borderRadius: 16, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
+                    {authScreen === "login" ? <Briefcase size={24} color="var(--primary)" /> : <User size={24} color="var(--primary)" />}
+                  </div>
+                  <h2 style={{ fontSize: 21, fontWeight: 800, color: "var(--text-main)", margin: 0, fontFamily: "var(--font-heading)" }}>
+                    {authScreen === "login" ? "Welcome Back!" : "Create Account"}
+                  </h2>
+                  <p style={{ fontSize: 12.5, color: "var(--text-faint)", margin: "4px 0 0" }}>
+                    {authScreen === "login" ? "Login to your JobSaathi account" : "Join JobSaathi and find your dream job"}
+                  </p>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (authScreen === "register" && authForm.name.trim()) {
+                      setProfile(prev => ({
+                        ...prev,
+                        name: authForm.name.trim(),
+                        email: authForm.email.trim() || prev.email,
+                        phone: authForm.phone.trim() || prev.phone
+                      }));
+                    }
+                    setActivePush({
+                      id: Date.now(),
+                      title: authScreen === "login" ? "Logged in successfully" : "Account created!",
+                      body: `Welcome to JobSaathi, ${authForm.name.trim() || profile.name}.`,
+                      time: "Just now"
+                    });
+                    setAuthScreen(null);
+                  }}
+                  style={{ display: "flex", flexDirection: "column", gap: 12 }}
+                >
+                  {authScreen === "register" && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                      <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                        <User size={14} color="var(--primary)" />
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Full Name"
+                        value={authForm.name}
+                        onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                        style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
+                      />
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                    <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                      <Mail size={14} color="var(--primary)" />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      placeholder={authScreen === "login" ? "Email Address or Mobile Number" : "Email Address"}
+                      value={authForm.email}
+                      onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                      style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
+                    />
+                  </div>
+
+                  {authScreen === "register" && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                      <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                        <Phone size={14} color="var(--primary)" />
+                      </div>
+                      <input
+                        type="tel"
+                        placeholder="Mobile Number"
+                        value={authForm.phone}
+                        onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })}
+                        style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
+                      />
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                    <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                      <Lock size={14} color="var(--primary)" />
+                    </div>
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      placeholder="Password"
+                      value={authForm.password}
+                      onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                      style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
+                    />
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", color: "var(--text-faint)" }}>
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+
+                  {authScreen === "register" && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                      <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                        <Lock size={14} color="var(--primary)" />
+                      </div>
+                      <input
+                        type={showConfirmPassword ? "text" : "password"}
+                        required
+                        placeholder="Confirm Password"
+                        value={authForm.confirmPassword}
+                        onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
+                        style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
+                      />
+                      <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", color: "var(--text-faint)" }}>
+                        {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  )}
+
+                  {authScreen === "login" ? (
+                    <div style={{ textAlign: "right" }}>
+                      <button type="button" style={{ background: "none", border: "none", color: "var(--primary)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                        Forgot Password?
+                      </button>
+                    </div>
+                  ) : (
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--text-body)", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={authForm.agree}
+                        onChange={(e) => setAuthForm({ ...authForm, agree: e.target.checked })}
+                        style={{ accentColor: "var(--primary)" }}
+                      />
+                      <span>
+                        I agree to the <span style={{ color: "var(--primary)", fontWeight: 600 }}>Terms &amp; Conditions</span> and <span style={{ color: "var(--primary)", fontWeight: 600 }}>Privacy Policy</span>
+                      </span>
+                    </label>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="action-btn"
+                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "none", background: "var(--primary)", color: "#FFFFFF", fontSize: 14, fontWeight: 700, cursor: "pointer", marginTop: 4 }}
+                  >
+                    {authScreen === "login" ? "Login" : "Create Account"}
+                  </button>
+                </form>
+
+                {/* Social Login Divider */}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 14px" }}>
+                  <div style={{ flex: 1, height: 1, background: "var(--border-color)" }} />
+                  <span style={{ fontSize: 11.5, color: "var(--text-faint)" }}>
+                    {authScreen === "login" ? "Or continue with" : "Or sign up with"}
+                  </span>
+                  <div style={{ flex: 1, height: 1, background: "var(--border-color)" }} />
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+                  {["Google", "Facebook", "Apple"].map(provider => (
+                    <button
+                      key={provider}
+                      type="button"
+                      onClick={() => setAuthScreen(null)}
+                      className="action-btn"
+                      style={{ padding: "9px 6px", borderRadius: 10, border: "1px solid var(--border-color)", background: "#FFFFFF", fontSize: 12, fontWeight: 700, color: "var(--text-main)" }}
+                    >
+                      {provider}
+                    </button>
+                  ))}
+                </div>
+
+                <p style={{ textAlign: "center", fontSize: 12, color: "var(--text-body)", marginTop: 18 }}>
+                  {authScreen === "login" ? "Don't have an account? " : "Already have an account? "}
+                  <button
+                    type="button"
+                    onClick={() => setAuthScreen(authScreen === "login" ? "register" : "login")}
+                    style={{ background: "none", border: "none", color: "var(--primary)", fontWeight: 700, cursor: "pointer", fontSize: 12 }}
+                  >
+                    {authScreen === "login" ? "Create Account" : "Login"}
+                  </button>
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------
+            FLOATING SAATHI AI CHAT BUTTON (Mobile)
+            --------------------------------------------------------- */}
+        {screen !== "saathi" && (
+          <button
+            onClick={() => {
+              setIsResumeCustomizing(false);
+              setScreen("saathi");
+            }}
+            className="mobile-bottom-nav action-btn"
+            title="Chat with Saathi AI"
+            style={{
+              position: "fixed",
+              bottom: 82,
+              right: "max(16px, calc(50% - 194px))",
+              width: 48,
+              height: 48,
+              borderRadius: 999,
+              background: "var(--primary)",
+              border: "none",
+              alignItems: "center",
+              justifyContent: "center",
+              boxShadow: "0 6px 18px rgba(0, 169, 165, 0.38)",
+              zIndex: 35
+            }}
+          >
+            <MessageSquare size={21} color="#FFFFFF" fill="#FFFFFF" />
+          </button>
+        )}
+
+        {/* ---------------------------------------------------------
+            STICKY BOTTOM TAB BAR (Matches Mockup: Home | Wishlist | Jobs | Search | Profile)
+            --------------------------------------------------------- */}
+        <div className="mobile-bottom-nav" style={{ position: "fixed", bottom: 10, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 24px)", maxWidth: 396, alignItems: "center", justifyContent: "space-around", padding: "6px 8px", borderRadius: 999, border: "1px solid #D5EEEC", background: "#E6F7F6", boxShadow: "0 4px 18px rgba(0, 100, 98, 0.14)", zIndex: 30 }}>
+          
+          <button 
+            onClick={() => {
+              setIsResumeCustomizing(false);
+              setScreen("home");
+            }} 
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "home" ? "#FFFFFF" : "transparent", padding: "6px 14px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
+          >
+            <Home size={18} color={screen === "home" ? "var(--primary)" : "#111827"} strokeWidth={screen === "home" ? 2.3 : 1.8} />
+            <span style={{ fontSize: 10, fontWeight: screen === "home" ? 700 : 500, color: screen === "home" ? "var(--primary)" : "#111827" }}>Home</span>
+          </button>
+          
+          <button 
+            onClick={() => {
+              setIsResumeCustomizing(false);
+              setScreen("records");
+            }} 
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "records" ? "#FFFFFF" : "transparent", padding: "6px 12px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
+          >
+            <Heart size={18} color={screen === "records" ? "var(--primary)" : "#111827"} strokeWidth={screen === "records" ? 2.3 : 1.8} />
+            <span style={{ fontSize: 10, fontWeight: screen === "records" ? 700 : 500, color: screen === "records" ? "var(--primary)" : "#111827" }}>Wishlist</span>
+          </button>
+
+          <button 
+            onClick={() => {
+              setIsResumeCustomizing(false);
+              setAddStep(1);
+              setScreen("add");
+            }}
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "add" ? "#FFFFFF" : "transparent", padding: "6px 12px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
+          >
+            <Briefcase size={18} color={screen === "add" ? "var(--primary)" : "#111827"} strokeWidth={screen === "add" ? 2.3 : 1.8} />
+            <span style={{ fontSize: 10, fontWeight: screen === "add" ? 700 : 500, color: screen === "add" ? "var(--primary)" : "#111827" }}>Jobs</span>
+          </button>
+          
+          <button 
+            onClick={() => {
+              setIsResumeCustomizing(false);
+              setScreen("saathi");
+            }} 
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "saathi" ? "#FFFFFF" : "transparent", padding: "6px 12px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
+          >
+            <Search size={18} color={screen === "saathi" ? "var(--primary)" : "#111827"} strokeWidth={screen === "saathi" ? 2.3 : 1.8} />
+            <span style={{ fontSize: 10, fontWeight: screen === "saathi" ? 700 : 500, color: screen === "saathi" ? "var(--primary)" : "#111827" }}>Search</span>
+          </button>
+          
+          <button 
+            onClick={() => {
+              setIsResumeCustomizing(false);
+              setScreen("board");
+            }} 
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "board" ? "#FFFFFF" : "transparent", padding: "6px 12px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
+          >
+            <User size={18} color={screen === "board" ? "var(--primary)" : "#111827"} strokeWidth={screen === "board" ? 2.3 : 1.8} />
+            <span style={{ fontSize: 10, fontWeight: screen === "board" ? 700 : 500, color: screen === "board" ? "var(--primary)" : "#111827" }}>Profile</span>
+          </button>
+
+        </div>
+
+      </div>
+    </div>
+  );
+}
