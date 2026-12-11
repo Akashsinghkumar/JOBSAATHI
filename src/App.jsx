@@ -226,6 +226,18 @@ export default function App() {
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [locationInput, setLocationInput] = useState("");
   const [detectingLocation, setDetectingLocation] = useState(false);
+  const [locationStatus, setLocationStatus] = useState("");
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [settingsForm, setSettingsForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    location: "",
+    degree: "",
+    school: "",
+    year: "",
+    score: ""
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -256,6 +268,57 @@ export default function App() {
       .catch(() => {
         // Keep cached localStorage profile if worker is unreachable
       });
+  }, []);
+
+  // Auto-detect live location on first visit if user hasn't manually set one
+  const detectLiveCityState = async () => {
+    const tryIpFallback = async () => {
+      try {
+        const ipRes = await fetch("https://ipapi.co/json/");
+        const ipData = await ipRes.json();
+        const detected = [ipData.city, ipData.region].filter(Boolean).join(", ");
+        return detected || "";
+      } catch {
+        return "";
+      }
+    };
+
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      return new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            try {
+              const { latitude, longitude } = pos.coords;
+              const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
+              const data = await res.json();
+              const city = data.city || data.locality || "";
+              const state = data.principalSubdivision || "";
+              const detected = [city, state].filter(Boolean).join(", ");
+              resolve(detected || (await tryIpFallback()));
+            } catch {
+              resolve(await tryIpFallback());
+            }
+          },
+          async () => {
+            resolve(await tryIpFallback());
+          },
+          { timeout: 6000 }
+        );
+      });
+    }
+    return tryIpFallback();
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const manuallySet = localStorage.getItem("jobsaathi_location_set");
+    if (manuallySet) return;
+    detectLiveCityState().then((detected) => {
+      if (!cancelled && detected) {
+        setProfile(prev => ({ ...prev, location: detected }));
+      }
+    });
+    return () => { cancelled = true; };
   }, []);
   
   // Saathi AI state
@@ -1810,9 +1873,29 @@ export default function App() {
                       className="action-btn"
                       style={{ background: "rgba(255,255,255,0.18)", border: "none", borderRadius: 999, padding: "5px 12px", color: "#FFFFFF", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
                     >
-                      Login / Register
+                      {isLoggedIn ? "Account" : "Login / Register"}
                     </button>
-                    <Settings size={18} color="#FFFFFF" />
+                    <button
+                      type="button"
+                      aria-label="Open settings"
+                      onClick={() => {
+                        setSettingsForm({
+                          name: profile.name || "",
+                          email: profile.email || "",
+                          phone: profile.phone || "",
+                          location: profile.location || "",
+                          degree: profile.education?.degree || "",
+                          school: profile.education?.school || "",
+                          year: profile.education?.year || "",
+                          score: profile.education?.score || ""
+                        });
+                        setShowSettingsModal(true);
+                      }}
+                      className="action-btn"
+                      style={{ background: "rgba(255,255,255,0.18)", border: "none", width: 32, height: 32, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                    >
+                      <Settings size={17} color="#FFFFFF" />
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2568,38 +2651,28 @@ export default function App() {
                 <button
                   type="button"
                   disabled={detectingLocation}
-                  onClick={() => {
-                    if (!navigator.geolocation) {
-                      setActivePush({ id: Date.now(), title: "Geolocation unavailable", body: "Please type your city manually.", time: "Just now" });
-                      return;
-                    }
+                  onClick={async () => {
                     setDetectingLocation(true);
-                    navigator.geolocation.getCurrentPosition(
-                      async (pos) => {
-                        try {
-                          const { latitude, longitude } = pos.coords;
-                          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
-                          const data = await res.json();
-                          const city = data.address?.city || data.address?.town || data.address?.state_district || "";
-                          const state = data.address?.state || "";
-                          const detected = [city, state].filter(Boolean).join(", ");
-                          if (detected) setLocationInput(detected);
-                        } catch {
-                          // fallback
-                        } finally {
-                          setDetectingLocation(false);
-                        }
-                      },
-                      () => {
-                        setDetectingLocation(false);
-                      }
-                    );
+                    setLocationStatus("");
+                    const detected = await detectLiveCityState();
+                    setDetectingLocation(false);
+                    if (detected) {
+                      setLocationInput(detected);
+                      setLocationStatus(`Detected: ${detected}`);
+                    } else {
+                      setLocationStatus("Could not detect location automatically. Please type your city.");
+                    }
                   }}
                   className="action-btn"
                   style={{ width: "100%", padding: "10px 12px", borderRadius: 12, border: "1px solid #CCF2F0", background: "var(--primary-light)", color: "var(--primary)", fontSize: 12.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
                 >
-                  <MapPin size={14} /> {detectingLocation ? "Detecting GPS Location..." : "Use My Current Location"}
+                  <MapPin size={14} /> {detectingLocation ? "Detecting Live Location..." : "Use My Current Live Location"}
                 </button>
+                {locationStatus && (
+                  <div style={{ fontSize: 11, color: locationStatus.startsWith("Detected") ? "var(--green)" : "var(--red)", fontWeight: 600 }}>
+                    {locationStatus}
+                  </div>
+                )}
 
                 <div>
                   <label style={{ fontSize: 11.5, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 6 }}>
@@ -2641,6 +2714,7 @@ export default function App() {
                   onClick={async () => {
                     const nextLoc = locationInput.trim();
                     if (!nextLoc) return;
+                    localStorage.setItem("jobsaathi_location_set", "1");
                     setProfile(prev => ({ ...prev, location: nextLoc }));
                     setShowLocationModal(false);
                     if (getAuthToken()) {
@@ -2657,6 +2731,118 @@ export default function App() {
                   Save Location
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------
+            PROFILE & ACCOUNT SETTINGS MODAL
+            --------------------------------------------------------- */}
+        {showSettingsModal && (
+          <div className="fade-in overlay-drawer" style={{ zIndex: 112 }} onClick={() => setShowSettingsModal(false)}>
+            <div className="overlay-drawer-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ background: "var(--header-bg)", padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", color: "#FFFFFF" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Settings size={17} />
+                  <h2 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>Profile &amp; Account Settings</h2>
+                </div>
+                <button onClick={() => setShowSettingsModal(false)} style={{ background: "rgba(255,255,255,0.18)", border: "none", width: 28, height: 28, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+                  <X size={15} color="#FFFFFF" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const updated = {
+                    ...profile,
+                    name: settingsForm.name.trim() || profile.name,
+                    email: settingsForm.email.trim() || profile.email,
+                    phone: settingsForm.phone.trim() || profile.phone,
+                    location: settingsForm.location.trim() || profile.location,
+                    education: {
+                      degree: settingsForm.degree.trim() || profile.education.degree,
+                      school: settingsForm.school.trim() || profile.education.school,
+                      year: settingsForm.year.trim() || profile.education.year,
+                      score: settingsForm.score.trim() || profile.education.score
+                    }
+                  };
+                  if (settingsForm.location.trim()) {
+                    localStorage.setItem("jobsaathi_location_set", "1");
+                  }
+                  setProfile(updated);
+                  setShowSettingsModal(false);
+                  if (getAuthToken()) {
+                    try {
+                      await api.updateProfile({ name: updated.name, location: updated.location });
+                    } catch {
+                      // saved locally
+                    }
+                  }
+                  setActivePush({ id: Date.now(), title: "Settings saved", body: "Your profile details have been updated.", time: "Just now" });
+                }}
+                style={{ flex: 1, overflowY: "auto", padding: 18, display: "flex", flexDirection: "column", gap: 10 }}
+              >
+                <div>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 4 }}>Full Name</label>
+                  <input type="text" required value={settingsForm.name} onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5 }} />
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 4 }}>Email</label>
+                    <input type="email" required value={settingsForm.email} onChange={(e) => setSettingsForm({ ...settingsForm, email: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5 }} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 4 }}>Mobile</label>
+                    <input type="tel" value={settingsForm.phone} onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5 }} />
+                  </div>
+                </div>
+                <div>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 4 }}>City &amp; State</label>
+                  <input type="text" value={settingsForm.location} onChange={(e) => setSettingsForm({ ...settingsForm, location: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5 }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 4 }}>Degree</label>
+                  <input type="text" value={settingsForm.degree} onChange={(e) => setSettingsForm({ ...settingsForm, degree: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5 }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 4 }}>College / University</label>
+                  <input type="text" value={settingsForm.school} onChange={(e) => setSettingsForm({ ...settingsForm, school: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5 }} />
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 4 }}>Batch / Year</label>
+                    <input type="text" value={settingsForm.year} onChange={(e) => setSettingsForm({ ...settingsForm, year: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5 }} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 4 }}>CGPA / Score</label>
+                    <input type="text" value={settingsForm.score} onChange={(e) => setSettingsForm({ ...settingsForm, score: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 12.5 }} />
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      localStorage.removeItem("jobsaathi_location_set");
+                      setProfile(DEFAULT_PROFILE);
+                      setShowSettingsModal(false);
+                      setActivePush({ id: Date.now(), title: "Profile reset", body: "Restored default profile.", time: "Just now" });
+                    }}
+                    className="action-btn"
+                    style={{ flex: 1, padding: "10px 0", borderRadius: 10, border: "1px solid var(--border-color)", background: "#FFFFFF", color: "var(--text-body)", fontSize: 12, fontWeight: 700 }}
+                  >
+                    Reset Defaults
+                  </button>
+                  <button
+                    type="submit"
+                    className="action-btn"
+                    style={{ flex: 1.5, padding: "10px 0", borderRadius: 10, border: "none", background: "var(--primary)", color: "#FFFFFF", fontSize: 12.5, fontWeight: 800 }}
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
