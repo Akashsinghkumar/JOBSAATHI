@@ -173,6 +173,7 @@ export default function App() {
 
   // Auth (Login / Registration) state
   const [authScreen, setAuthScreen] = useState(null); // null, "login", "register"
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [authForm, setAuthForm] = useState({
@@ -538,21 +539,9 @@ export default function App() {
       )}
 
       {/* ---------------------------------------------------------
-          MAIN RESPONSIVE APP SHELL (Mobile Phone / Desktop Sidebar)
+          MAIN RESPONSIVE APP SHELL (Mobile / Tablet / Desktop)
           --------------------------------------------------------- */}
       <div className="no-print app-shell">
-        
-        {/* Mock Status Bar (Mobile Only - Seamless Teal like reference) */}
-        <div className="mobile-status-bar" style={{ background: "var(--header-bg)", padding: "8px 18px 2px", justifyContent: "space-between", alignItems: "center", fontSize: "11.5px", fontWeight: 700, color: "#0B2928", zIndex: 40 }}>
-          <div>2:58</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span>5G+</span>
-            <div style={{ width: 16, height: 10, border: "1.5px solid #0B2928", borderRadius: 2.5, padding: 1, display: "flex" }}>
-              <div style={{ width: "85%", height: "100%", background: "#0B2928", borderRadius: 1 }} />
-            </div>
-            <span>88%</span>
-          </div>
-        </div>
 
         {/* ---------------------------------------------------------
             FLOATING PUSH NOTIFICATION
@@ -744,7 +733,15 @@ export default function App() {
                 {/* Brand & Actions row */}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <Menu size={22} color="#FFFFFF" className="desktop-hide-menu-icon" />
+                    <button
+                      type="button"
+                      onClick={() => setMobileMenuOpen(true)}
+                      className="desktop-hide-menu-icon"
+                      aria-label="Open menu"
+                      style={{ background: "transparent", border: "none", padding: 4, marginLeft: -4, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                    >
+                      <Menu size={22} color="#FFFFFF" />
+                    </button>
                     {/* Custom JOBSAATHI Wordmark with stylized upward-arrow A */}
                     <div style={{ display: "flex", alignItems: "center", color: "#FFFFFF", fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 21, letterSpacing: "0.02em", lineHeight: 1 }}>
                       <span>JOBS</span>
@@ -2532,6 +2529,89 @@ export default function App() {
         )}
 
         {/* ---------------------------------------------------------
+            MOBILE / TABLET SLIDE-OUT MENU DRAWER
+            --------------------------------------------------------- */}
+        {mobileMenuOpen && (
+          <div className="fade-in mobile-drawer-backdrop" onClick={() => setMobileMenuOpen(false)}>
+            <div className="mobile-drawer-panel" onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+                <div style={{ display: "flex", alignItems: "center", color: "#FFFFFF", fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 20, letterSpacing: "0.02em" }}>
+                  <span>JOBS</span>
+                  <svg width="24" height="20" viewBox="0 0 28 24" fill="none" style={{ margin: "0 -1px" }} aria-hidden="true">
+                    <path d="M2 21L13.5 3L21 15.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M13.5 11V21M13.5 11L10.5 14M13.5 11L16.5 14" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M18 11L26 21" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
+                  </svg>
+                  <span>THI</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close menu"
+                  style={{ background: "rgba(255,255,255,0.18)", border: "none", width: 32, height: 32, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                >
+                  <X size={16} color="#FFFFFF" />
+                </button>
+              </div>
+
+              <div
+                onClick={() => { setScreen("board"); setIsResumeCustomizing(false); setMobileMenuOpen(false); }}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px", borderRadius: 14, background: "rgba(255,255,255,0.16)", marginBottom: 18, cursor: "pointer" }}
+              >
+                <div style={{ width: 40, height: 40, borderRadius: 999, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 800, color: "var(--primary)", flexShrink: 0 }}>
+                  {profile.name.charAt(0)}
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: "#FFF", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{profile.name}</div>
+                  <div style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{profile.location}</div>
+                </div>
+              </div>
+
+              <nav style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1 }}>
+                {[
+                  { id: "home", label: "Home & Matches", icon: Home },
+                  { id: "records", label: "Application Tracker", icon: FileText },
+                  { id: "add", label: "Log Application", icon: Plus },
+                  { id: "saathi", label: "Saathi AI", icon: Bot },
+                  { id: "board", label: "My Profile Board", icon: GraduationCap }
+                ].map(item => {
+                  const IconComp = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setIsResumeCustomizing(false);
+                        if (item.id === "add") setAddStep(1);
+                        setScreen(item.id);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`desktop-sidebar-btn ${screen === item.id ? "active" : ""}`}
+                    >
+                      <IconComp size={18} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setAuthScreen("login");
+                }}
+                className="action-btn"
+                style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.16)", color: "#FFFFFF", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+              >
+                <LogOut size={16} />
+                <span>Login / Create Account</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------
             FLOATING SAATHI AI CHAT BUTTON (Mobile)
             --------------------------------------------------------- */}
         {screen !== "saathi" && (
@@ -2545,7 +2625,7 @@ export default function App() {
             style={{
               position: "fixed",
               bottom: 82,
-              right: "max(16px, calc(50% - 194px))",
+              right: 16,
               width: 48,
               height: 48,
               borderRadius: 999,
@@ -2564,7 +2644,7 @@ export default function App() {
         {/* ---------------------------------------------------------
             STICKY BOTTOM TAB BAR (Matches Mockup: Home | Wishlist | Jobs | Search | Profile)
             --------------------------------------------------------- */}
-        <div className="mobile-bottom-nav" style={{ position: "fixed", bottom: 10, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 24px)", maxWidth: 396, alignItems: "center", justifyContent: "space-around", padding: "6px 8px", borderRadius: 999, border: "1px solid #D5EEEC", background: "#E6F7F6", boxShadow: "0 4px 18px rgba(0, 100, 98, 0.14)", zIndex: 30 }}>
+        <div className="mobile-bottom-nav" style={{ position: "fixed", bottom: 10, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 24px)", maxWidth: 560, alignItems: "center", justifyContent: "space-around", padding: "6px 8px", borderRadius: 999, border: "1px solid #D5EEEC", background: "#E6F7F6", boxShadow: "0 4px 18px rgba(0, 100, 98, 0.14)", zIndex: 30 }}>
           
           <button 
             onClick={() => {
