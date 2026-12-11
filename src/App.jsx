@@ -1614,11 +1614,22 @@ export default function App() {
           {/* 5. MY BOARD (PROFILE & SKILLS MANAGEMENT) */}
           {screen === "board" && (
             <div className="screen-pad-bottom">
-              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "20px 20px 48px", borderBottomLeftRadius: 28, borderBottomRightRadius: 28, position: "relative" }}>
+              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "18px 20px 20px", borderBottomLeftRadius: 24, borderBottomRightRadius: 24 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <h1 style={{ fontSize: 18, fontWeight: 800, color: "#FFFFFF", margin: 0, fontFamily: "var(--font-heading)" }}>
-                    My Profile Board
-                  </h1>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => setMobileMenuOpen(true)}
+                      className="desktop-hide-menu-icon"
+                      aria-label="Open menu"
+                      style={{ background: "transparent", border: "none", padding: 4, marginLeft: -4, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                    >
+                      <Menu size={20} color="#FFFFFF" />
+                    </button>
+                    <h1 style={{ fontSize: 18, fontWeight: 800, color: "#FFFFFF", margin: 0, fontFamily: "var(--font-heading)" }}>
+                      My Profile Board
+                    </h1>
+                  </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                     <button
                       onClick={() => setAuthScreen("login")}
@@ -1632,10 +1643,10 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Profile details card overlapping header */}
-              <div style={{ padding: "0 20px", marginTop: -32 }}>
-                <div style={{ background: "#FFF", borderRadius: 20, padding: 18, boxShadow: "var(--shadow-lg)", display: "flex", alignItems: "center", gap: 14 }}>
-                  <div style={{ width: 50, height: 50, borderRadius: 999, background: "linear-gradient(135deg, var(--primary), var(--blue))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800, color: "#FFFFFF", flexShrink: 0 }}>
+              {/* Profile details card cleanly below header */}
+              <div className="section-pad">
+                <div style={{ background: "#FFF", borderRadius: 16, padding: 16, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)", display: "flex", alignItems: "center", gap: 14 }}>
+                  <div style={{ width: 50, height: 50, borderRadius: 999, background: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800, color: "#FFFFFF", flexShrink: 0 }}>
                     {profile.name.charAt(0)}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -1716,45 +1727,48 @@ export default function App() {
                     const hasSkill = profile.skills.some(s => s.toLowerCase() === course.skill.toLowerCase());
                     return (
                       <div 
-                        key={course.id} 
+                        key={course.id}
+                        className="glass-card"
                         style={{ 
-                          background: "#FFF", 
+                          background: "#FFFFFF", 
                           borderRadius: 16, 
                           padding: 14, 
-                          boxShadow: "var(--shadow-sm)", 
-                          borderLeft: `4px solid ${course.color}`,
-                          opacity: hasSkill ? 0.6 : 1,
+                          border: "1px solid var(--border-color)",
+                          boxShadow: "var(--shadow-sm)",
+                          opacity: hasSkill ? 0.72 : 1,
                           display: "flex",
-                          alignItems: "center",
+                          flexDirection: "column",
                           justifyContent: "space-between",
-                          gap: 12
+                          gap: 10
                         }}
                       >
-                        <div style={{ flex: 1 }}>
-                          <span style={{ fontSize: 9.5, fontWeight: 700, color: "#FFFFFF", background: course.color, padding: "2px 6px", borderRadius: 4 }}>
-                            {course.skill}
-                          </span>
-                          <h4 style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text-main)", margin: "5px 0 2px" }}>{course.name}</h4>
-                          <p style={{ fontSize: 10.5, color: "var(--text-faint)", margin: 0 }}>{course.provider} • {course.meta}</p>
+                        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <span style={{ fontSize: 10, fontWeight: 700, color: "var(--primary)", background: "var(--primary-light)", padding: "3px 8px", borderRadius: 999, display: "inline-block" }}>
+                              {course.skill}
+                            </span>
+                            <h4 style={{ fontSize: 13, fontWeight: 700, color: "var(--text-main)", margin: "6px 0 2px", lineHeight: 1.3 }}>{course.name}</h4>
+                            <p style={{ fontSize: 11, color: "var(--text-faint)", margin: 0 }}>{course.provider} • {course.meta}</p>
+                          </div>
                         </div>
 
-                        <div style={{ textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, flexShrink: 0 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                            <span style={{ fontSize: 13, fontWeight: 800 }}>{course.price}</span>
-                            <span style={{ fontSize: 10.5, color: "var(--text-faint)", textDecoration: "line-through" }}>{course.was}</span>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 8, borderTop: "1px solid var(--border-color)" }}>
+                          <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                            <span style={{ fontSize: 13.5, fontWeight: 800, color: "var(--text-main)" }}>{course.price}</span>
+                            <span style={{ fontSize: 11, color: "var(--text-faint)", textDecoration: "line-through" }}>{course.was}</span>
                           </div>
                           
                           {hasSkill ? (
-                            <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--green)", display: "flex", alignItems: "center", gap: 3 }}>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--green)", background: "var(--green-bg)", padding: "5px 10px", borderRadius: 999, display: "inline-flex", alignItems: "center", gap: 4 }}>
                               <CheckCircle2 size={12} /> Completed
                             </span>
                           ) : (
                             <button 
                               onClick={() => addProfileSkill(course.skill)}
                               className="action-btn"
-                              style={{ border: "none", background: "var(--green-bg)", color: "var(--green)", fontSize: 11, fontWeight: 800, padding: "5px 10px", borderRadius: 8, cursor: "pointer" }}
+                              style={{ border: "none", background: "var(--primary)", color: "#FFFFFF", fontSize: 11, fontWeight: 700, padding: "6px 12px", borderRadius: 999, cursor: "pointer" }}
                             >
-                              Add to Profile
+                              + Add to Profile
                             </button>
                           )}
                         </div>
