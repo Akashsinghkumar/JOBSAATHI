@@ -51,6 +51,11 @@ import {
 import { MOCK_JOBS } from "./data/mockJobs";
 import { SUGGESTED_COURSES } from "./data/courses";
 import { MOCK_TESTS } from "./data/mockTests";
+import { JOB_CATEGORIES } from "./data/officialCompanies";
+import OfficialCareersView from "./components/OfficialCareersView";
+import CompareJobsModal from "./components/CompareJobsModal";
+import MockInterviewModal from "./components/MockInterviewModal";
+import PrepareRoleModal from "./components/PrepareRoleModal";
 import jobSaathiLogo from "./assets/JobSaathi.svg";
 import {
   calculateMatchScore,
@@ -120,10 +125,24 @@ export default function App() {
   // Screen routing
   const [screen, setScreen] = useState("home"); // home, records, add, saathi, board
   
-  // App States
-  const [profile, setProfile] = useState(DEFAULT_PROFILE);
+  // App States (persisted in localStorage)
+  const [profile, setProfile] = useState(() => {
+    try {
+      const saved = localStorage.getItem("jobsaathi_profile");
+      return saved ? JSON.parse(saved) : DEFAULT_PROFILE;
+    } catch {
+      return DEFAULT_PROFILE;
+    }
+  });
   const [jobs, setJobs] = useState(MOCK_JOBS);
-  const [applications, setApplications] = useState(INITIAL_APPLICATIONS);
+  const [applications, setApplications] = useState(() => {
+    try {
+      const saved = localStorage.getItem("jobsaathi_apps");
+      return saved ? JSON.parse(saved) : INITIAL_APPLICATIONS;
+    } catch {
+      return INITIAL_APPLICATIONS;
+    }
+  });
   
   // Selection States
   const [activeJob, setActiveJob] = useState(null); // Selected job for resume tailoring
@@ -169,8 +188,31 @@ export default function App() {
   const [homeSearch, setHomeSearch] = useState("");
   const [homeSubTab, setHomeSubTab] = useState("Home");
   const [jobTypeFilter, setJobTypeFilter] = useState("All");
-  const [savedJobIds, setSavedJobIds] = useState([1]);
+  const [categoryFilter, setCategoryFilter] = useState("All Categories");
+  const [savedJobIds, setSavedJobIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem("jobsaathi_saved");
+      return saved ? JSON.parse(saved) : [1];
+    } catch {
+      return [1];
+    }
+  });
+  const [compareJobIds, setCompareJobIds] = useState([]);
+  const [showCompareModal, setShowCompareModal] = useState(false);
+  const [prepareJob, setPrepareJob] = useState(null);
+  const [showMockInterview, setShowMockInterview] = useState(false);
+  const [mockInterviewJob, setMockInterviewJob] = useState(null);
   const [showAllJobs, setShowAllJobs] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("jobsaathi_profile", JSON.stringify(profile));
+      localStorage.setItem("jobsaathi_apps", JSON.stringify(applications));
+      localStorage.setItem("jobsaathi_saved", JSON.stringify(savedJobIds));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [profile, applications, savedJobIds]);
 
   // Auth (Login / Registration) state
   const [authScreen, setAuthScreen] = useState(null); // null, "login", "register"
@@ -670,6 +712,13 @@ export default function App() {
               <GraduationCap size={18} />
               <span>My Profile Board</span>
             </button>
+            <button
+              onClick={() => { setMockInterviewJob(null); setShowMockInterview(true); }}
+              className="desktop-sidebar-btn"
+            >
+              <Mic size={18} />
+              <span>AI Mock Interview</span>
+            </button>
 
             <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.18)" }}>
               <button
@@ -817,6 +866,10 @@ export default function App() {
                 </div>
               </div>
 
+              {homeSubTab === "Companies" ? (
+                <OfficialCareersView />
+              ) : (
+                <>
               {/* Find Your Next Job Hero Banner (Matches User 1st Mockup) */}
               <div className="section-pad">
                 <div style={{ background: "linear-gradient(120deg, #FFFFFF 0%, #E6F7F6 60%, #CCF2F0 100%)", borderRadius: 18, padding: "18px 20px", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -890,11 +943,12 @@ export default function App() {
               <div id="recommended-jobs-section" className="section-pad">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                   <h2 style={{ fontSize: 15.5, fontWeight: 800, color: "var(--text-main)", margin: 0, fontFamily: "var(--font-heading)" }}>
-                    Recommended Jobs for You
+                    {homeSubTab === "Internships" ? "Internships & Entry Roles" : "Recommended Jobs for You"}
                   </h2>
                   <button
                     onClick={() => {
                       setJobTypeFilter("All");
+                      setCategoryFilter("All Categories");
                       setShowAllJobs(!showAllJobs);
                     }}
                     style={{ background: "none", border: "none", color: "var(--primary)", fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}
@@ -903,21 +957,71 @@ export default function App() {
                   </button>
                 </div>
 
+                {/* Category Filter Pills */}
+                <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 10 }}>
+                  {JOB_CATEGORIES.map(cat => (
+                    <button
+                      key={cat}
+                      onClick={() => setCategoryFilter(cat)}
+                      style={{
+                        border: `1px solid ${categoryFilter === cat ? "var(--primary)" : "var(--border-color)"}`,
+                        background: categoryFilter === cat ? "var(--primary)" : "#FFFFFF",
+                        color: categoryFilter === cat ? "#FFFFFF" : "var(--text-body)",
+                        borderRadius: 999,
+                        padding: "5px 12px",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        whiteSpace: "nowrap",
+                        cursor: "pointer"
+                      }}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Compare Jobs Bar */}
+                {compareJobIds.length > 0 && (
+                  <div style={{ background: "var(--primary-light)", border: "1px solid #CCF2F0", borderRadius: 12, padding: "8px 12px", marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--text-main)" }}>
+                      {compareJobIds.length === 1 ? "Select 1 more job to compare" : "2 jobs selected for comparison"}
+                    </span>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button
+                        onClick={() => setCompareJobIds([])}
+                        style={{ background: "none", border: "none", color: "var(--text-faint)", fontSize: 11, fontWeight: 600, cursor: "pointer" }}
+                      >
+                        Clear
+                      </button>
+                      {compareJobIds.length === 2 && (
+                        <button
+                          onClick={() => setShowCompareModal(true)}
+                          className="action-btn"
+                          style={{ background: "var(--primary)", color: "#FFFFFF", border: "none", borderRadius: 999, padding: "5px 12px", fontSize: 11, fontWeight: 700 }}
+                        >
+                          Compare Jobs
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <div className="jobs-grid">
                   {computedJobs
                     .filter(job => {
                       if (homeSubTab === "Internships") {
-                        return job.role.toLowerCase().includes("intern") || job.experience.toLowerCase().includes("fresher");
-                      }
-                      if (homeSubTab === "Companies") {
-                        return job.matchScore >= 70;
+                        return job.jobType === "Internship" || job.role.toLowerCase().includes("intern");
                       }
                       return true;
                     })
                     .filter(job => {
-                      if (jobTypeFilter === "Remote") return job.location.toLowerCase().includes("remote") || job.location.toLowerCase().includes("hybrid");
+                      if (categoryFilter === "All Categories") return true;
+                      return (job.category || "IT & Software Development") === categoryFilter;
+                    })
+                    .filter(job => {
+                      if (jobTypeFilter === "Remote") return job.jobType === "Remote" || job.location.toLowerCase().includes("remote") || job.location.toLowerCase().includes("hybrid");
                       if (jobTypeFilter === "Fresher") return job.experience.toLowerCase().includes("fresher") || job.experience.toLowerCase().includes("0");
-                      if (jobTypeFilter === "Part Time") return job.role.toLowerCase().includes("intern") || job.experience.toLowerCase().includes("0");
+                      if (jobTypeFilter === "Part Time") return job.jobType === "Internship" || job.role.toLowerCase().includes("intern");
                       return true;
                     })
                     .filter(job => {
@@ -933,6 +1037,7 @@ export default function App() {
                     .slice(0, showAllJobs ? undefined : 4)
                     .map(job => {
                       const isSaved = savedJobIds.includes(job.id);
+                      const isCompared = compareJobIds.includes(job.id);
                       return (
                         <div
                           key={job.id}
@@ -941,7 +1046,7 @@ export default function App() {
                         >
                           <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
                             {/* Company Logo Box */}
-                            <div style={{ width: 46, height: 46, borderRadius: 12, background: "#F8FAFA", border: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 16, color: job.accent, flexShrink: 0 }}>
+                            <div style={{ width: 46, height: 46, borderRadius: 12, background: "#F8FAFA", border: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: job.initial && job.initial.length > 2 ? 12 : 16, color: job.accent, flexShrink: 0 }}>
                               {job.initial || job.company.charAt(0)}
                             </div>
 
@@ -969,29 +1074,50 @@ export default function App() {
                                   <Briefcase size={11} /> {job.experience}
                                 </span>
                                 <span style={{ display: "flex", alignItems: "center", gap: 3 }}>
-                                  <GraduationCap size={11} /> {job.matchScore}% Match
+                                  <GraduationCap size={11} /> {job.matchScore}% Skill Match
                                 </span>
                                 {job.salary && (
                                   <span style={{ fontWeight: 700, color: "var(--text-main)" }}>{job.salary}</span>
                                 )}
                               </div>
+
+                              {/* Requisition & Expiry transparency line */}
+                              <div style={{ fontSize: 9.5, color: "var(--text-faint)", marginTop: 4 }}>
+                                Req: {job.requisitionId || `JS-${job.id}`} • Posted {job.postedDate || job.postedAgo} • Closes {job.expiryDate || "Open"}
+                              </div>
                             </div>
                           </div>
 
-                          {/* Skill tags + Apply Now / Tailor Resume row */}
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: 4, borderTop: "1px solid var(--border-color)" }}>
-                            <button
-                              onClick={() => handleOpenResumeBuilder(job)}
-                              className="action-btn"
-                              style={{ background: "var(--primary-light)", border: "none", color: "var(--primary)", borderRadius: 999, padding: "6px 12px", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}
-                            >
-                              <FileText size={11} /> Tailor Resume
-                            </button>
+                          {/* Actions row: Prepare, Compare, Tailor Resume, Apply Now */}
+                          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6, paddingTop: 6, borderTop: "1px solid var(--border-color)" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                              <button
+                                onClick={() => setPrepareJob(job)}
+                                className="action-btn"
+                                style={{ background: "var(--primary-light)", border: "none", color: "var(--primary)", borderRadius: 999, padding: "6px 10px", fontSize: 10.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}
+                              >
+                                <Sparkles size={11} /> Prepare
+                              </button>
+                              <button
+                                onClick={() => handleOpenResumeBuilder(job)}
+                                className="action-btn"
+                                style={{ background: "#F3F4F6", border: "none", color: "var(--text-main)", borderRadius: 999, padding: "6px 10px", fontSize: 10.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}
+                              >
+                                <FileText size={11} /> Resume
+                              </button>
+                              <button
+                                onClick={() => setCompareJobIds(prev => isCompared ? prev.filter(id => id !== job.id) : prev.length < 2 ? [...prev, job.id] : [prev[1], job.id])}
+                                className="action-btn"
+                                style={{ background: isCompared ? "#FEF3C7" : "#F3F4F6", border: "none", color: isCompared ? "#92400E" : "var(--text-body)", borderRadius: 999, padding: "6px 10px", fontSize: 10.5, fontWeight: 700 }}
+                              >
+                                {isCompared ? "✓ Compare" : "Compare"}
+                              </button>
+                            </div>
 
                             <button
                               onClick={() => triggerHandoff(job)}
                               className="action-btn"
-                              style={{ background: "var(--primary)", border: "none", color: "#FFFFFF", borderRadius: 999, padding: "7px 16px", fontSize: 11.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 5 }}
+                              style={{ background: "var(--primary)", border: "none", color: "#FFFFFF", borderRadius: 999, padding: "7px 14px", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", gap: 5 }}
                             >
                               Apply Now
                             </button>
@@ -1189,6 +1315,8 @@ export default function App() {
               </div>
 
               {/* Dynamic Jobs Matches (Moved to Recommended Jobs section above, keeping Match & Scanner + Mock Tests below) */}
+              </>
+              )}
             </div>
           )}
 
@@ -1777,7 +1905,7 @@ export default function App() {
                     <GraduationCap size={16} color="var(--primary)" /> Mock Test &amp; Interview Prep
                   </h3>
                   <p style={{ fontSize: 11, color: "var(--text-faint)", marginBottom: 12 }}>
-                    Pass target company practice tests with 80%+ to unlock new skills and improve match score.
+                    Pass practice MCQs with 80%+ to earn a Practice Quiz Badge (practice milestone, not a third-party certification).
                   </p>
 
                   <div className="tests-grid">
@@ -2321,6 +2449,48 @@ export default function App() {
         )}
 
         {/* ---------------------------------------------------------
+            APPLY & PREPARE HUB, COMPARE JOBS & AI MOCK INTERVIEW MODALS
+            --------------------------------------------------------- */}
+        {prepareJob && (
+          <PrepareRoleModal
+            job={prepareJob}
+            onClose={() => setPrepareJob(null)}
+            onTailorResume={(j) => handleOpenResumeBuilder(j)}
+            onStartMockTest={(j) => {
+              const key = j.company === "Amazon" ? "Amazon" : j.company === "Deloitte" ? "Deloitte" : "TCS";
+              setActiveTestKey(key);
+              setTestQuestionIdx(0);
+              setSelectedAnswerIdx(null);
+              setTestExplanationVisible(false);
+              setTestCorrectCount(0);
+              setTestSubmitted(false);
+            }}
+            onStartMockInterview={(j) => {
+              setMockInterviewJob(j);
+              setShowMockInterview(true);
+            }}
+            onAddSkill={(s) => addProfileSkill(s)}
+            onApplyOfficial={(j) => triggerHandoff(j)}
+          />
+        )}
+
+        {showCompareModal && (
+          <CompareJobsModal
+            jobs={computedJobs.filter(j => compareJobIds.includes(j.id))}
+            onClose={() => setShowCompareModal(false)}
+            onApply={(j) => triggerHandoff(j)}
+          />
+        )}
+
+        {showMockInterview && (
+          <MockInterviewModal
+            job={mockInterviewJob}
+            profile={profile}
+            onClose={() => setShowMockInterview(false)}
+          />
+        )}
+
+        {/* ---------------------------------------------------------
             LOGIN & CREATE ACCOUNT MODAL/PAGE (Matches User 2nd Mockup)
             --------------------------------------------------------- */}
         {authScreen && (
@@ -2592,6 +2762,20 @@ export default function App() {
                   );
                 })}
               </nav>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setMockInterviewJob(null);
+                  setShowMockInterview(true);
+                }}
+                className="desktop-sidebar-btn"
+                style={{ marginBottom: 8 }}
+              >
+                <Mic size={18} />
+                <span>AI Mock Interview</span>
+              </button>
 
               <button
                 type="button"
