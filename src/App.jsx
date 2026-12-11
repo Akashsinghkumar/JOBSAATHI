@@ -58,7 +58,7 @@ import CompareJobsModal from "./components/CompareJobsModal";
 import MockInterviewModal from "./components/MockInterviewModal";
 import PrepareRoleModal from "./components/PrepareRoleModal";
 import CodingChallengeModal from "./components/CodingChallengeModal";
-import { api, setAuthToken } from "./utils/api";
+import { api, getAuthToken, setAuthToken } from "./utils/api";
 import jobSaathiLogo from "./assets/JobSaathi.svg";
 import {
   calculateMatchScore,
@@ -218,8 +218,14 @@ export default function App() {
     }
   }, [profile, applications, savedJobIds]);
 
-  // Auth (Login / Registration) state
+  // Auth (Login / Registration) & Location states
   const [authScreen, setAuthScreen] = useState(null); // null, "login", "register"
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(getAuthToken()));
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [locationInput, setLocationInput] = useState("");
+  const [detectingLocation, setDetectingLocation] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -227,10 +233,30 @@ export default function App() {
     name: "",
     email: "",
     phone: "",
+    location: "",
     password: "",
     confirmPassword: "",
     agree: true
   });
+
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) return;
+    api.getProfile()
+      .then((res) => {
+        if (res?.user) {
+          setProfile(prev => ({
+            ...prev,
+            ...res.user,
+            skills: Array.isArray(res.user.skills) && res.user.skills.length ? res.user.skills : prev.skills
+          }));
+          setIsLoggedIn(true);
+        }
+      })
+      .catch(() => {
+        // Keep cached localStorage profile if worker is unreachable
+      });
+  }, []);
   
   // Saathi AI state
   const [chatMessages, setChatMessages] = useState([
@@ -758,12 +784,21 @@ export default function App() {
               </div>
             </div>
             <button
-              onClick={() => setAuthScreen("login")}
+              onClick={() => {
+                if (isLoggedIn) {
+                  setAuthToken("");
+                  setIsLoggedIn(false);
+                  setActivePush({ id: Date.now(), title: "Signed out", body: "You have logged out.", time: "Just now" });
+                } else {
+                  setAuthError("");
+                  setAuthScreen("login");
+                }
+              }}
               className="action-btn"
               style={{ width: "100%", padding: "8px 12px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#FFFFFF", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, cursor: "pointer" }}
             >
               <LogOut size={14} />
-              <span>Login / Create Account</span>
+              <span>{isLoggedIn ? "Sign Out" : "Login / Create Account"}</span>
             </button>
           </div>
         </aside>
@@ -780,12 +815,20 @@ export default function App() {
               
               {/* Header (Matches User Mockup: Teal Header + Location + JOBSAATHI Logo + Search + QrCode + 4 Sub-tabs) */}
               <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "8px 16px 0", position: "relative" }}>
-                {/* Location row */}
-                <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "rgba(255,255,255,0.95)", fontWeight: 500, marginBottom: 10 }}>
+                {/* Clickable User Location row */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocationInput(profile.location || "");
+                    setShowLocationModal(true);
+                  }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "rgba(255,255,255,0.95)", fontWeight: 600, marginBottom: 10, background: "transparent", border: "none", padding: "2px 0", cursor: "pointer" }}
+                  title="Change your location"
+                >
                   <MapPin size={12} color="#FFFFFF" />
-                  <span>{profile.location}</span>
+                  <span>{profile.location || "Set your location"}</span>
                   <ChevronDown size={13} color="#FFFFFF" />
-                </div>
+                </button>
 
                 {/* Brand & Actions row */}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
@@ -2506,6 +2549,119 @@ export default function App() {
         )}
 
         {/* ---------------------------------------------------------
+            USER LOCATION PICKER MODAL
+            --------------------------------------------------------- */}
+        {showLocationModal && (
+          <div className="fade-in overlay-drawer" style={{ zIndex: 112 }} onClick={() => setShowLocationModal(false)}>
+            <div className="overlay-drawer-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ background: "var(--header-bg)", padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", color: "#FFFFFF" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <MapPin size={17} />
+                  <h2 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>Set Your Location</h2>
+                </div>
+                <button onClick={() => setShowLocationModal(false)} style={{ background: "rgba(255,255,255,0.18)", border: "none", width: 28, height: 28, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+                  <X size={15} color="#FFFFFF" />
+                </button>
+              </div>
+
+              <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+                <button
+                  type="button"
+                  disabled={detectingLocation}
+                  onClick={() => {
+                    if (!navigator.geolocation) {
+                      setActivePush({ id: Date.now(), title: "Geolocation unavailable", body: "Please type your city manually.", time: "Just now" });
+                      return;
+                    }
+                    setDetectingLocation(true);
+                    navigator.geolocation.getCurrentPosition(
+                      async (pos) => {
+                        try {
+                          const { latitude, longitude } = pos.coords;
+                          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+                          const data = await res.json();
+                          const city = data.address?.city || data.address?.town || data.address?.state_district || "";
+                          const state = data.address?.state || "";
+                          const detected = [city, state].filter(Boolean).join(", ");
+                          if (detected) setLocationInput(detected);
+                        } catch {
+                          // fallback
+                        } finally {
+                          setDetectingLocation(false);
+                        }
+                      },
+                      () => {
+                        setDetectingLocation(false);
+                      }
+                    );
+                  }}
+                  className="action-btn"
+                  style={{ width: "100%", padding: "10px 12px", borderRadius: 12, border: "1px solid #CCF2F0", background: "var(--primary-light)", color: "var(--primary)", fontSize: 12.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+                >
+                  <MapPin size={14} /> {detectingLocation ? "Detecting GPS Location..." : "Use My Current Location"}
+                </button>
+
+                <div>
+                  <label style={{ fontSize: 11.5, fontWeight: 700, color: "var(--text-body)", display: "block", marginBottom: 6 }}>
+                    City &amp; State
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Ranchi, Jharkhand"
+                    value={locationInput}
+                    onChange={(e) => setLocationInput(e.target.value)}
+                    style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border-color)", fontSize: 13, outline: "none" }}
+                  />
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {["Ranchi, Jharkhand", "Patna, Bihar", "Bangalore, Karnataka", "Hyderabad, Telangana", "Pune, Maharashtra", "Delhi NCR", "Remote (India)"].map(city => (
+                    <button
+                      key={city}
+                      type="button"
+                      onClick={() => setLocationInput(city)}
+                      style={{
+                        border: `1px solid ${locationInput === city ? "var(--primary)" : "var(--border-color)"}`,
+                        background: locationInput === city ? "var(--primary-light)" : "#FFFFFF",
+                        color: locationInput === city ? "var(--primary)" : "var(--text-body)",
+                        borderRadius: 999,
+                        padding: "4px 10px",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        cursor: "pointer"
+                      }}
+                    >
+                      {city}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const nextLoc = locationInput.trim();
+                    if (!nextLoc) return;
+                    setProfile(prev => ({ ...prev, location: nextLoc }));
+                    setShowLocationModal(false);
+                    if (getAuthToken()) {
+                      try {
+                        await api.updateProfile({ location: nextLoc });
+                      } catch {
+                        // saved locally
+                      }
+                    }
+                  }}
+                  className="action-btn"
+                  style={{ width: "100%", padding: "11px 0", borderRadius: 12, border: "none", background: "var(--primary)", color: "#FFFFFF", fontSize: 13, fontWeight: 800, marginTop: 4 }}
+                >
+                  Save Location
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ---------------------------------------------------------
             LOGIN & CREATE ACCOUNT MODAL/PAGE (Matches User 2nd Mockup)
             --------------------------------------------------------- */}
         {authScreen && (
@@ -2549,43 +2705,77 @@ export default function App() {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
+                    setAuthError("");
+                    if (authScreen === "register" && authForm.password !== authForm.confirmPassword) {
+                      setAuthError("Passwords do not match.");
+                      return;
+                    }
+                    setAuthLoading(true);
                     try {
                       const res = authScreen === "register"
                         ? await api.register({
                             name: authForm.name.trim(),
                             email: authForm.email.trim(),
                             phone: authForm.phone.trim(),
+                            location: authForm.location.trim() || profile.location,
                             password: authForm.password
                           })
                         : await api.login({
                             email: authForm.email.trim(),
                             password: authForm.password
                           });
-                      if (res.token) setAuthToken(res.token);
-                      if (res.user) {
-                        setProfile(prev => ({ ...prev, ...res.user }));
+                      if (res.token) {
+                        setAuthToken(res.token);
+                        setIsLoggedIn(true);
                       }
-                    } catch {
-                      // Graceful local fallback when running without deployed Worker API
-                      if (authScreen === "register" && authForm.name.trim()) {
+                      if (res.user) {
                         setProfile(prev => ({
                           ...prev,
-                          name: authForm.name.trim(),
-                          email: authForm.email.trim() || prev.email,
-                          phone: authForm.phone.trim() || prev.phone
+                          ...res.user,
+                          skills: Array.isArray(res.user.skills) && res.user.skills.length ? res.user.skills : prev.skills
                         }));
                       }
+                      setActivePush({
+                        id: Date.now(),
+                        title: authScreen === "login" ? "Logged in successfully" : "Account created!",
+                        body: `Welcome to JobSaathi, ${res.user?.name || authForm.name.trim() || profile.name}.`,
+                        time: "Just now"
+                      });
+                      setAuthScreen(null);
+                    } catch (err) {
+                      const isNetworkError = err instanceof TypeError || /failed to fetch|network/i.test(err.message);
+                      if (isNetworkError) {
+                        // Offline local fallback when Worker isn't running
+                        if (authScreen === "register" && authForm.name.trim()) {
+                          setProfile(prev => ({
+                            ...prev,
+                            name: authForm.name.trim(),
+                            email: authForm.email.trim() || prev.email,
+                            phone: authForm.phone.trim() || prev.phone,
+                            location: authForm.location.trim() || prev.location
+                          }));
+                        }
+                        setActivePush({
+                          id: Date.now(),
+                          title: authScreen === "login" ? "Signed in (Local Mode)" : "Profile saved locally!",
+                          body: `Welcome, ${authForm.name.trim() || profile.name}. Deploy Worker to sync with Neon DB.`,
+                          time: "Just now"
+                        });
+                        setAuthScreen(null);
+                      } else {
+                        setAuthError(err.message || "Authentication failed.");
+                      }
+                    } finally {
+                      setAuthLoading(false);
                     }
-                    setActivePush({
-                      id: Date.now(),
-                      title: authScreen === "login" ? "Logged in successfully" : "Account created!",
-                      body: `Welcome to JobSaathi, ${authForm.name.trim() || profile.name}.`,
-                      time: "Just now"
-                    });
-                    setAuthScreen(null);
                   }}
                   style={{ display: "flex", flexDirection: "column", gap: 12 }}
                 >
+                  {authError && (
+                    <div style={{ background: "var(--red-bg)", border: "1px solid #FECACA", color: "var(--red)", padding: "9px 12px", borderRadius: 10, fontSize: 12, fontWeight: 600 }}>
+                      {authError}
+                    </div>
+                  )}
                   {authScreen === "register" && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
                       <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -2617,18 +2807,34 @@ export default function App() {
                   </div>
 
                   {authScreen === "register" && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
-                      <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                        <Phone size={14} color="var(--primary)" />
+                    <>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                        <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                          <Phone size={14} color="var(--primary)" />
+                        </div>
+                        <input
+                          type="tel"
+                          placeholder="Mobile Number"
+                          value={authForm.phone}
+                          onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })}
+                          style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
+                        />
                       </div>
-                      <input
-                        type="tel"
-                        placeholder="Mobile Number"
-                        value={authForm.phone}
-                        onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })}
-                        style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
-                      />
-                    </div>
+
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                        <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                          <MapPin size={14} color="var(--primary)" />
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          placeholder="City, State (e.g. Ranchi, Jharkhand)"
+                          value={authForm.location}
+                          onChange={(e) => setAuthForm({ ...authForm, location: e.target.value })}
+                          style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
+                        />
+                      </div>
+                    </>
                   )}
 
                   <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
@@ -2689,10 +2895,11 @@ export default function App() {
 
                   <button
                     type="submit"
+                    disabled={authLoading}
                     className="action-btn"
-                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "none", background: "var(--primary)", color: "#FFFFFF", fontSize: 14, fontWeight: 700, cursor: "pointer", marginTop: 4 }}
+                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "none", background: "var(--primary)", color: "#FFFFFF", fontSize: 14, fontWeight: 700, cursor: "pointer", marginTop: 4, opacity: authLoading ? 0.7 : 1 }}
                   >
-                    {authScreen === "login" ? "Login" : "Create Account"}
+                    {authLoading ? "Please wait..." : authScreen === "login" ? "Login" : "Create Account"}
                   </button>
                 </form>
 

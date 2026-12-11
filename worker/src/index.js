@@ -100,7 +100,7 @@ app.get("/api/health", async (c) => {
 // ---------------------------------------------------------
 app.post("/api/auth/register", async (c) => {
   try {
-    const { name, email, phone = "", password } = await c.req.json();
+    const { name, email, phone = "", location = "India", password } = await c.req.json();
     if (!name || !email || !password) {
       return c.json({ error: "Name, email, and password are required." }, 400);
     }
@@ -108,8 +108,8 @@ app.post("/api/auth/register", async (c) => {
     const passwordHash = await hashPassword(password);
     const defaultSkills = JSON.stringify(["Java", "SQL", "HTML", "CSS", "Javascript", "DSA", "Python"]);
     const rows = await sql`
-      INSERT INTO users (name, email, phone, password_hash, skills)
-      VALUES (${name}, ${email.toLowerCase()}, ${phone}, ${passwordHash}, ${defaultSkills}::jsonb)
+      INSERT INTO users (name, email, phone, location, password_hash, skills)
+      VALUES (${name.trim()}, ${email.trim().toLowerCase()}, ${phone.trim()}, ${location.trim() || "India"}, ${passwordHash}, ${defaultSkills}::jsonb)
       ON CONFLICT (email) DO NOTHING
       RETURNING id, name, email, phone, location, education, skills, projects, experience
     `;
@@ -128,18 +128,19 @@ app.post("/api/auth/login", async (c) => {
   try {
     const { email, password } = await c.req.json();
     if (!email || !password) {
-      return c.json({ error: "Email and password are required." }, 400);
+      return c.json({ error: "Email/mobile and password are required." }, 400);
     }
+    const identifier = email.trim().toLowerCase();
     const sql = getSql(c.env);
     const passwordHash = await hashPassword(password);
     const rows = await sql`
       SELECT id, name, email, phone, location, education, skills, projects, experience
       FROM users
-      WHERE email = ${email.toLowerCase()} AND password_hash = ${passwordHash}
+      WHERE (LOWER(email) = ${identifier} OR phone = ${email.trim()}) AND password_hash = ${passwordHash}
       LIMIT 1
     `;
     if (!rows.length) {
-      return c.json({ error: "Invalid email or password." }, 401);
+      return c.json({ error: "Invalid email/mobile or password." }, 401);
     }
     const user = rows[0];
     const token = await signJwt({ sub: user.id, email: user.email }, c.env.JWT_SECRET || "jobsaathi-dev-secret");
