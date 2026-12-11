@@ -58,6 +58,7 @@ import CompareJobsModal from "./components/CompareJobsModal";
 import MockInterviewModal from "./components/MockInterviewModal";
 import PrepareRoleModal from "./components/PrepareRoleModal";
 import CodingChallengeModal from "./components/CodingChallengeModal";
+import PracticeStudio from "./components/PracticeStudio";
 import { api, getAuthToken, setAuthToken } from "./utils/api";
 import jobSaathiLogo from "./assets/JobSaathi.svg";
 import {
@@ -206,6 +207,7 @@ export default function App() {
   const [showMockInterview, setShowMockInterview] = useState(false);
   const [mockInterviewJob, setMockInterviewJob] = useState(null);
   const [showCodingModal, setShowCodingModal] = useState(false);
+  const [showPracticeStudio, setShowPracticeStudio] = useState(false);
   const [showAllJobs, setShowAllJobs] = useState(false);
 
   useEffect(() => {
@@ -819,6 +821,13 @@ export default function App() {
               <Code2 size={18} />
               <span>Coding Compiler</span>
             </button>
+            <button
+              onClick={() => setShowPracticeStudio(true)}
+              className="desktop-sidebar-btn"
+            >
+              <Award size={18} />
+              <span>Practice Studio</span>
+            </button>
 
             <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.18)" }}>
               <button
@@ -1375,10 +1384,17 @@ export default function App() {
                       </div>
                       <h3 style={{ fontSize: 13.5, fontWeight: 800, color: "var(--text-main)", margin: 0 }}>Practice Interview Mock Tests</h3>
                     </div>
-                    <span style={{ fontSize: 9.5, fontWeight: 700, color: "var(--primary)", background: "var(--primary-light)", padding: "2px 6px", borderRadius: 4 }}>NEW</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowPracticeStudio(true)}
+                      className="action-btn"
+                      style={{ fontSize: 10.5, fontWeight: 700, color: "#FFFFFF", background: "#145943", border: "none", padding: "5px 10px", borderRadius: 999 }}
+                    >
+                      Practice Studio (40 Qs) →
+                    </button>
                   </div>
                   <p style={{ fontSize: 11, color: "var(--text-body)", margin: "0 0 12px", lineHeight: 1.4 }}>
-                    Practice MCQ tests tailored for TCS, Amazon, and Deloitte. **Score 80%+** to instantly add the reward skill to your Master Profile!
+                    Practice MCQ tests tailored for TCS, Amazon, and Deloitte, or open the full 40-question Practice Studio.
                   </p>
                   
                   <div style={{ display: "flex", gap: 8 }}>
@@ -2038,9 +2054,19 @@ export default function App() {
               {/* Interview Prep Mock Tests Profile Section */}
               <div className="section-pad">
                 <div style={{ background: "white", borderRadius: 16, padding: 16, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }}>
-                  <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--text-main)", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-                    <GraduationCap size={16} color="var(--primary)" /> Mock Test &amp; Interview Prep
-                  </h3>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, gap: 8, flexWrap: "wrap" }}>
+                    <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--text-main)", margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
+                      <GraduationCap size={16} color="var(--primary)" /> Mock Test &amp; Interview Prep
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setShowPracticeStudio(true)}
+                      className="action-btn"
+                      style={{ fontSize: 10.5, fontWeight: 700, color: "#FFFFFF", background: "#145943", border: "none", padding: "5px 11px", borderRadius: 999 }}
+                    >
+                      Full Practice Studio (40 Qs) →
+                    </button>
+                  </div>
                   <p style={{ fontSize: 11, color: "var(--text-faint)", marginBottom: 12 }}>
                     Pass practice MCQs with 80%+ to earn a Practice Quiz Badge (practice milestone, not a third-party certification).
                   </p>
@@ -2631,6 +2657,10 @@ export default function App() {
           <CodingChallengeModal onClose={() => setShowCodingModal(false)} />
         )}
 
+        {showPracticeStudio && (
+          <PracticeStudio onExit={() => setShowPracticeStudio(false)} />
+        )}
+
         {/* ---------------------------------------------------------
             USER LOCATION PICKER MODAL
             --------------------------------------------------------- */}
@@ -3211,10 +3241,23 @@ export default function App() {
                   setShowCodingModal(true);
                 }}
                 className="desktop-sidebar-btn"
-                style={{ marginBottom: 8 }}
+                style={{ marginBottom: 4 }}
               >
                 <Code2 size={18} />
                 <span>Coding Compiler</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setShowPracticeStudio(true);
+                }}
+                className="desktop-sidebar-btn"
+                style={{ marginBottom: 8 }}
+              >
+                <Award size={18} />
+                <span>Practice Studio (40 Qs)</span>
               </button>
 
               <button
