@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { X, Mic, Clock, CheckCircle2, Sparkles, ArrowRight, RotateCcw } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { X, Mic, Clock, CheckCircle2, Sparkles, ArrowRight, RotateCcw, Video, VideoOff } from "lucide-react";
 
 const INTERVIEW_TRACKS = {
   "AI HR Interview": [
@@ -37,8 +37,43 @@ export default function MockInterviewModal({ job, profile, onClose }) {
   const [answersLog, setAnswersLog] = useState([]);
   const [secondsLeft, setSecondsLeft] = useState(120);
   const [completed, setCompleted] = useState(false);
+  const [videoEnabled, setVideoEnabled] = useState(false);
+  const [videoError, setVideoError] = useState("");
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
 
   const questions = INTERVIEW_TRACKS[interviewType] || INTERVIEW_TRACKS["Technical Interview"];
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
+      }
+    };
+  }, []);
+
+  const toggleCamera = async () => {
+    if (videoEnabled) {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+      }
+      setVideoEnabled(false);
+      setVideoError("");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      streamRef.current = stream;
+      setVideoEnabled(true);
+      setVideoError("");
+      setTimeout(() => {
+        if (videoRef.current) videoRef.current.srcObject = stream;
+      }, 50);
+    } catch {
+      setVideoError("Camera permission denied or unavailable on this device.");
+    }
+  };
 
   useEffect(() => {
     if (!started || completed) return;
@@ -146,14 +181,40 @@ export default function MockInterviewModal({ job, profile, onClose }) {
 
           {started && !completed && (
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                 <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--primary)", background: "var(--primary-light)", padding: "4px 10px", borderRadius: 999 }}>
                   {interviewType} • Q{qIdx + 1}/{questions.length}
                 </span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: secondsLeft < 30 ? "var(--red)" : "var(--text-body)", display: "flex", alignItems: "center", gap: 4 }}>
-                  <Clock size={14} /> {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
-                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <button
+                    type="button"
+                    onClick={toggleCamera}
+                    className="action-btn"
+                    style={{ border: "1px solid var(--border-color)", background: videoEnabled ? "var(--primary-light)" : "#FFFFFF", color: videoEnabled ? "var(--primary)" : "var(--text-body)", borderRadius: 999, padding: "4px 10px", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}
+                  >
+                    {videoEnabled ? <VideoOff size={13} /> : <Video size={13} />}
+                    {videoEnabled ? "Stop Camera" : "Video Practice"}
+                  </button>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: secondsLeft < 30 ? "var(--red)" : "var(--text-body)", display: "flex", alignItems: "center", gap: 4 }}>
+                    <Clock size={14} /> {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
+                  </span>
+                </div>
               </div>
+
+              {videoError && (
+                <div style={{ fontSize: 11, color: "var(--red)", background: "var(--red-bg)", padding: "6px 10px", borderRadius: 8 }}>
+                  {videoError}
+                </div>
+              )}
+
+              {videoEnabled && (
+                <div style={{ background: "#111827", borderRadius: 12, overflow: "hidden", position: "relative" }}>
+                  <video ref={videoRef} autoPlay muted playsInline style={{ width: "100%", maxHeight: 170, objectFit: "cover", display: "block" }} />
+                  <span style={{ position: "absolute", bottom: 6, left: 8, fontSize: 9.5, color: "#FFFFFF", background: "rgba(0,0,0,0.55)", padding: "2px 6px", borderRadius: 4 }}>
+                    Local WebRTC Preview (Not recorded)
+                  </span>
+                </div>
+              )}
 
               <div style={{ background: "#FFFFFF", border: "1px solid var(--border-color)", borderRadius: 16, padding: 16 }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, color: "var(--text-main)", margin: 0, lineHeight: 1.45 }}>

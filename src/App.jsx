@@ -45,7 +45,8 @@ import {
   Lock,
   Eye,
   EyeOff,
-  Phone
+  Phone,
+  Code2
 } from "lucide-react";
 
 import { MOCK_JOBS } from "./data/mockJobs";
@@ -56,6 +57,8 @@ import OfficialCareersView from "./components/OfficialCareersView";
 import CompareJobsModal from "./components/CompareJobsModal";
 import MockInterviewModal from "./components/MockInterviewModal";
 import PrepareRoleModal from "./components/PrepareRoleModal";
+import CodingChallengeModal from "./components/CodingChallengeModal";
+import { api, setAuthToken } from "./utils/api";
 import jobSaathiLogo from "./assets/JobSaathi.svg";
 import {
   calculateMatchScore,
@@ -202,6 +205,7 @@ export default function App() {
   const [prepareJob, setPrepareJob] = useState(null);
   const [showMockInterview, setShowMockInterview] = useState(false);
   const [mockInterviewJob, setMockInterviewJob] = useState(null);
+  const [showCodingModal, setShowCodingModal] = useState(false);
   const [showAllJobs, setShowAllJobs] = useState(false);
 
   useEffect(() => {
@@ -718,6 +722,13 @@ export default function App() {
             >
               <Mic size={18} />
               <span>AI Mock Interview</span>
+            </button>
+            <button
+              onClick={() => setShowCodingModal(true)}
+              className="desktop-sidebar-btn"
+            >
+              <Code2 size={18} />
+              <span>Coding Compiler</span>
             </button>
 
             <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.18)" }}>
@@ -2490,6 +2501,10 @@ export default function App() {
           />
         )}
 
+        {showCodingModal && (
+          <CodingChallengeModal onClose={() => setShowCodingModal(false)} />
+        )}
+
         {/* ---------------------------------------------------------
             LOGIN & CREATE ACCOUNT MODAL/PAGE (Matches User 2nd Mockup)
             --------------------------------------------------------- */}
@@ -2532,15 +2547,34 @@ export default function App() {
                 </div>
 
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    if (authScreen === "register" && authForm.name.trim()) {
-                      setProfile(prev => ({
-                        ...prev,
-                        name: authForm.name.trim(),
-                        email: authForm.email.trim() || prev.email,
-                        phone: authForm.phone.trim() || prev.phone
-                      }));
+                    try {
+                      const res = authScreen === "register"
+                        ? await api.register({
+                            name: authForm.name.trim(),
+                            email: authForm.email.trim(),
+                            phone: authForm.phone.trim(),
+                            password: authForm.password
+                          })
+                        : await api.login({
+                            email: authForm.email.trim(),
+                            password: authForm.password
+                          });
+                      if (res.token) setAuthToken(res.token);
+                      if (res.user) {
+                        setProfile(prev => ({ ...prev, ...res.user }));
+                      }
+                    } catch {
+                      // Graceful local fallback when running without deployed Worker API
+                      if (authScreen === "register" && authForm.name.trim()) {
+                        setProfile(prev => ({
+                          ...prev,
+                          name: authForm.name.trim(),
+                          email: authForm.email.trim() || prev.email,
+                          phone: authForm.phone.trim() || prev.phone
+                        }));
+                      }
                     }
                     setActivePush({
                       id: Date.now(),
@@ -2771,10 +2805,23 @@ export default function App() {
                   setShowMockInterview(true);
                 }}
                 className="desktop-sidebar-btn"
-                style={{ marginBottom: 8 }}
+                style={{ marginBottom: 4 }}
               >
                 <Mic size={18} />
                 <span>AI Mock Interview</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setShowCodingModal(true);
+                }}
+                className="desktop-sidebar-btn"
+                style={{ marginBottom: 8 }}
+              >
+                <Code2 size={18} />
+                <span>Coding Compiler</span>
               </button>
 
               <button

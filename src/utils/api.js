@@ -1,0 +1,51 @@
+const API_BASE = import.meta.env.VITE_API_BASE || "";
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem("jobsaathi_token") || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    if (token) localStorage.setItem("jobsaathi_token", token);
+    else localStorage.removeItem("jobsaathi_token");
+  } catch {
+    // ignore
+  }
+}
+
+async function request(path, options = {}) {
+  const token = getAuthToken();
+  const headers = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {})
+  };
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export const api = {
+  health: () => request("/api/health"),
+  register: (payload) => request("/api/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  login: (payload) => request("/api/auth/login", { method: "POST", body: JSON.stringify(payload) }),
+  getProfile: () => request("/api/profile"),
+  updateProfile: (payload) => request("/api/profile", { method: "PUT", body: JSON.stringify(payload) }),
+  getJobs: () => request("/api/jobs"),
+  syncAtsJobs: (board = "stripe", companyName = "Stripe") =>
+    request("/api/ats/sync", { method: "POST", body: JSON.stringify({ board, companyName }) }),
+  getApplications: () => request("/api/applications"),
+  createApplication: (payload) => request("/api/applications", { method: "POST", body: JSON.stringify(payload) }),
+  updateApplicationStatus: (id, status) =>
+    request(`/api/applications/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  runCode: (payload) => request("/api/code/run", { method: "POST", body: JSON.stringify(payload) }),
+  aiChat: (message, profileSummary) =>
+    request("/api/ai/chat", { method: "POST", body: JSON.stringify({ message, profileSummary }) })
+};

@@ -1,0 +1,19 @@
+name = "jobsaathi"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[vars]
+JUDGE0_URL = "https://ce.judge0.com"
+OPENAI_MODEL = "gpt-4o-mini"
+
+# Set secrets via `wrangler secret put`:
+# wrangler secret put DATABASE_URL
+# wrangler secret put JWT_SECRET
+# wrangler secret put OPENAI_API_KEY
+# wrangler secret put JUDGE0_API_KEY
