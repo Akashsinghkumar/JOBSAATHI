@@ -8,11 +8,11 @@
   --bg-app: #E6F4F3;
   --bg-phone: #F7FAFA;
   --bg-card: #FFFFFF;
-  --header-bg: #00A9A5;
+  --header-bg: #00A5AB;
   --header-dark: #008B87;
   --header-surface: #009793;
 
-  --primary: #00A9A5;       /* Vibrant Aqua Teal */
+  --primary: #00A5AB;       /* Vibrant Aqua Teal */
   --primary-hover: #008B87;
   --primary-light: #E6F7F6;
 
@@ -432,7 +432,7 @@ body {
     flex-direction: column;
     width: 256px;
     flex-shrink: 0;
-    background: linear-gradient(180deg, #00A9A5 0%, #008B87 100%);
+    background: linear-gradient(180deg, #00A5AB 0%, #008B87 100%);
     color: #FFFFFF;
     position: sticky;
     top: 0;

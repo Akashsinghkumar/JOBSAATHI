@@ -51,6 +51,7 @@ import {
 import { MOCK_JOBS } from "./data/mockJobs";
 import { SUGGESTED_COURSES } from "./data/courses";
 import { MOCK_TESTS } from "./data/mockTests";
+import jobSaathiLogo from "./assets/JobSaathi.svg";
 import {
   calculateMatchScore,
   generateTailoredSummary,
@@ -621,16 +622,12 @@ export default function App() {
             --------------------------------------------------------- */}
         <aside className="desktop-sidebar">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24, padding: "0 6px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <div style={{ width: 36, height: 36, borderRadius: 10, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 15, color: "var(--primary)" }}>
-                JS
-              </div>
-              <div>
-                <div style={{ fontSize: 17, fontWeight: 800, fontFamily: "var(--font-heading)", color: "#FFF", lineHeight: 1.1 }}>JobSaathi</div>
-                <div style={{ fontSize: 10, color: "rgba(255,255,255,0.85)", fontWeight: 600, display: "flex", alignItems: "center", gap: 3, marginTop: 2 }}>
-                  <Sparkles size={10} /> Pro Tier
-                </div>
-              </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <img
+                src={jobSaathiLogo}
+                alt="JobSaathi"
+                style={{ height: 42, width: "auto", display: "block", borderRadius: 8 }}
+              />
             </div>
             <button
               onClick={() => setShowNotificationsList(true)}
@@ -742,16 +739,11 @@ export default function App() {
                     >
                       <Menu size={22} color="#FFFFFF" />
                     </button>
-                    {/* Custom JOBSAATHI Wordmark with stylized upward-arrow A */}
-                    <div style={{ display: "flex", alignItems: "center", color: "#FFFFFF", fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 21, letterSpacing: "0.02em", lineHeight: 1 }}>
-                      <span>JOBS</span>
-                      <svg width="26" height="22" viewBox="0 0 28 24" fill="none" style={{ margin: "0 -1px" }} aria-hidden="true">
-                        <path d="M2 21L13.5 3L21 15.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-                        <path d="M13.5 11V21M13.5 11L10.5 14M13.5 11L16.5 14" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        <path d="M18 11L26 21" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
-                      </svg>
-                      <span>THI</span>
-                    </div>
+                    <img
+                      src={jobSaathiLogo}
+                      alt="JobSaathi"
+                      style={{ height: 36, width: "auto", display: "block" }}
+                    />
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                     <button
@@ -2344,15 +2336,11 @@ export default function App() {
                   >
                     <X size={16} color="#FFFFFF" />
                   </button>
-                  <div style={{ display: "flex", alignItems: "center", color: "#FFFFFF", fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 20, letterSpacing: "0.02em" }}>
-                    <span>JOBS</span>
-                    <svg width="24" height="20" viewBox="0 0 28 24" fill="none" style={{ margin: "0 -1px" }} aria-hidden="true">
-                      <path d="M2 21L13.5 3L21 15.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-                      <path d="M13.5 11V21M13.5 11L10.5 14M13.5 11L16.5 14" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      <path d="M18 11L26 21" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
-                    </svg>
-                    <span>THI</span>
-                  </div>
+                  <img
+                    src={jobSaathiLogo}
+                    alt="JobSaathi"
+                    style={{ height: 36, width: "auto", display: "block" }}
+                  />
                 </div>
                 <span style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", fontWeight: 600 }}>
                   {authScreen === "login" ? "Sign In" : "Register"}
@@ -2549,15 +2537,11 @@ export default function App() {
           <div className="fade-in mobile-drawer-backdrop" onClick={() => setMobileMenuOpen(false)}>
             <div className="mobile-drawer-panel" onClick={(e) => e.stopPropagation()}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-                <div style={{ display: "flex", alignItems: "center", color: "#FFFFFF", fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 20, letterSpacing: "0.02em" }}>
-                  <span>JOBS</span>
-                  <svg width="24" height="20" viewBox="0 0 28 24" fill="none" style={{ margin: "0 -1px" }} aria-hidden="true">
-                    <path d="M2 21L13.5 3L21 15.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M13.5 11V21M13.5 11L10.5 14M13.5 11L16.5 14" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M18 11L26 21" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
-                  </svg>
-                  <span>THI</span>
-                </div>
+                <img
+                  src={jobSaathiLogo}
+                  alt="JobSaathi"
+                  style={{ height: 36, width: "auto", display: "block" }}
+                />
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
