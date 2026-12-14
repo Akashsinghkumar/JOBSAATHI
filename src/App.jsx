@@ -229,6 +229,7 @@ export default function App() {
   const [authInfo, setAuthInfo] = useState("");
   const [resetStep, setResetStep] = useState("request"); // "request" | "confirm"
   const [resetCode, setResetCode] = useState("");
+  const [verifyCode, setVerifyCode] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(getAuthToken()));
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [locationInput, setLocationInput] = useState("");
@@ -1991,7 +1992,42 @@ export default function App() {
                     {profile.name.charAt(0)}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <h3 style={{ fontSize: 15.5, fontWeight: 800, color: "var(--text-main)", margin: 0 }}>{profile.name}</h3>
+                    <h3 style={{ fontSize: 15.5, fontWeight: 800, color: "var(--text-main)", margin: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span>{profile.name}</span>
+                      {isLoggedIn && (
+                        profile.emailVerified ? (
+                          <span style={{ fontSize: 10, fontWeight: 700, background: "var(--green-bg)", color: "var(--green)", padding: "2px 8px", borderRadius: 999 }}>
+                            ✓ Email Verified
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setAuthForm(prev => ({ ...prev, email: profile.email }));
+                              setAuthError("");
+                              setAuthInfo("");
+                              setVerifyCode("");
+                              setAuthScreen("verify");
+                              try {
+                                const r = await api.resendVerification(profile.email);
+                                setAuthInfo(
+                                  r.emailSent
+                                    ? `Verification code sent to ${profile.email}.`
+                                    : r.devVerificationCode
+                                    ? `Verification code: ${r.devVerificationCode} (configure RESEND_API_KEY for real email delivery)`
+                                    : "Enter your 6-digit verification code."
+                                );
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                            style={{ fontSize: 10, fontWeight: 700, background: "#FEF3C7", color: "#92400E", border: "none", padding: "2px 8px", borderRadius: 999, cursor: "pointer" }}
+                          >
+                            Verify Email →
+                          </button>
+                        )
+                      )}
+                    </h3>
                     <p style={{ fontSize: 11.5, color: "var(--text-faint)", margin: "2px 0 0" }}>{profile.education.degree}</p>
                     <p style={{ fontSize: 10.5, color: "var(--text-faint)", margin: "1px 0 0" }}>{profile.education.school}</p>
                   </div>
@@ -3078,7 +3114,7 @@ export default function App() {
                   />
                 </div>
                 <span style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", fontWeight: 600 }}>
-                  {authScreen === "login" ? "Sign In" : authScreen === "register" ? "Register" : "Reset Password"}
+                  {authScreen === "login" ? "Sign In" : authScreen === "register" ? "Register" : authScreen === "verify" ? "Verify Email" : "Reset Password"}
                 </span>
               </div>
 
@@ -3086,16 +3122,18 @@ export default function App() {
               <div style={{ flex: 1, overflowY: "auto", background: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: "24px 22px 28px" }}>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 20 }}>
                   <div style={{ width: 52, height: 52, borderRadius: 16, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
-                    {authScreen === "login" ? <Briefcase size={24} color="var(--primary)" /> : authScreen === "register" ? <User size={24} color="var(--primary)" /> : <Lock size={24} color="var(--primary)" />}
+                    {authScreen === "login" ? <Briefcase size={24} color="var(--primary)" /> : authScreen === "register" ? <User size={24} color="var(--primary)" /> : authScreen === "verify" ? <ShieldCheck size={24} color="var(--primary)" /> : <Lock size={24} color="var(--primary)" />}
                   </div>
                   <h2 style={{ fontSize: 21, fontWeight: 800, color: "var(--text-main)", margin: 0, fontFamily: "var(--font-heading)" }}>
-                    {authScreen === "login" ? "Welcome Back!" : authScreen === "register" ? "Create Account" : "Reset Password"}
+                    {authScreen === "login" ? "Welcome Back!" : authScreen === "register" ? "Create Account" : authScreen === "verify" ? "Verify Your Email" : "Reset Password"}
                   </h2>
                   <p style={{ fontSize: 12.5, color: "var(--text-faint)", margin: "4px 0 0" }}>
                     {authScreen === "login"
                       ? "Login to your JobSaathi account"
                       : authScreen === "register"
                       ? "Join JobSaathi and find your dream job"
+                      : authScreen === "verify"
+                      ? `Enter the 6-digit code for ${authForm.email || profile.email}`
                       : "Recover your account using a 6-digit reset code"}
                   </p>
                 </div>
@@ -3105,6 +3143,29 @@ export default function App() {
                     e.preventDefault();
                     setAuthError("");
                     setAuthInfo("");
+                    if (authScreen === "verify") {
+                      setAuthLoading(true);
+                      try {
+                        await api.verifyEmail({
+                          email: (authForm.email || profile.email).trim(),
+                          code: verifyCode.trim()
+                        });
+                        setProfile(prev => ({ ...prev, emailVerified: true }));
+                        setActivePush({
+                          id: Date.now(),
+                          title: "Email verified!",
+                          body: "Your JobSaathi account email is now verified.",
+                          time: "Just now"
+                        });
+                        setVerifyCode("");
+                        setAuthScreen(null);
+                      } catch (err) {
+                        setAuthError(err.message || "Invalid verification code.");
+                      } finally {
+                        setAuthLoading(false);
+                      }
+                      return;
+                    }
                     if (authScreen === "forgot") {
                       setAuthLoading(true);
                       try {
@@ -3164,13 +3225,25 @@ export default function App() {
                           skills: Array.isArray(res.user.skills) && res.user.skills.length ? res.user.skills : prev.skills
                         }));
                       }
-                      setActivePush({
-                        id: Date.now(),
-                        title: authScreen === "login" ? "Logged in successfully" : "Account created!",
-                        body: `Welcome to JobSaathi, ${res.user?.name || authForm.name.trim() || profile.name}.`,
-                        time: "Just now"
-                      });
-                      setAuthScreen(null);
+                      if (authScreen === "register" && res.requiresVerification) {
+                        setVerifyCode("");
+                        setAuthScreen("verify");
+                        setAuthInfo(
+                          res.emailSent
+                            ? `Verification code sent to ${res.user?.email}.`
+                            : res.devVerificationCode
+                            ? `Account created! Verification code: ${res.devVerificationCode} (add RESEND_API_KEY for real emails)`
+                            : "Account created! Enter your 6-digit verification code."
+                        );
+                      } else {
+                        setActivePush({
+                          id: Date.now(),
+                          title: "Logged in successfully",
+                          body: `Welcome to JobSaathi, ${res.user?.name || profile.name}.`,
+                          time: "Just now"
+                        });
+                        setAuthScreen(null);
+                      }
                     } catch (err) {
                       const isNetworkError = err instanceof TypeError || /failed to fetch|network/i.test(err.message);
                       if (isNetworkError) {
@@ -3210,6 +3283,7 @@ export default function App() {
                     </div>
                   )}
 
+                  {authScreen !== "verify" && (
                   <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
                     <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                       <Mail size={14} color="var(--primary)" />
@@ -3223,6 +3297,48 @@ export default function App() {
                       style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
                     />
                   </div>
+                  )}
+
+                  {authScreen === "verify" && (
+                    <>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                        <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                          <ShieldCheck size={14} color="var(--primary)" />
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Enter 6-digit Verification Code"
+                          value={verifyCode}
+                          onChange={(e) => setVerifyCode(e.target.value)}
+                          style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)", letterSpacing: "0.08em" }}
+                        />
+                      </div>
+                      <div style={{ textAlign: "right" }}>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setAuthError("");
+                            try {
+                              const r = await api.resendVerification((authForm.email || profile.email).trim());
+                              setAuthInfo(
+                                r.emailSent
+                                  ? "New verification code sent to your email."
+                                  : r.devVerificationCode
+                                  ? `New verification code: ${r.devVerificationCode}`
+                                  : "Verification code resent."
+                              );
+                            } catch (err) {
+                              setAuthError(err.message);
+                            }
+                          }}
+                          style={{ background: "none", border: "none", color: "var(--primary)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                        >
+                          Resend Code
+                        </button>
+                      </div>
+                    </>
+                  )}
 
                   {authScreen === "register" && (
                     <>
@@ -3271,7 +3387,7 @@ export default function App() {
                     </div>
                   )}
 
-                  {(authScreen !== "forgot" || resetStep === "confirm") && (
+                  {(authScreen === "login" || authScreen === "register" || (authScreen === "forgot" && resetStep === "confirm")) && (
                   <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
                     <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                       <Lock size={14} color="var(--primary)" />
@@ -3350,6 +3466,8 @@ export default function App() {
                       ? "Login"
                       : authScreen === "register"
                       ? "Create Account"
+                      : authScreen === "verify"
+                      ? "Verify Email"
                       : resetStep === "request"
                       ? "Send Reset Code"
                       : "Update Password"}

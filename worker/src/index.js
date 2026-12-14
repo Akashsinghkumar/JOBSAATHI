@@ -166,14 +166,44 @@ app.post("/api/auth/register", async (c) => {
       INSERT INTO users (name, email, phone, location, password_hash, education, skills)
       VALUES (${name.trim()}, ${email.trim().toLowerCase()}, ${phone.trim()}, ${location.trim() || "India"}, ${passwordHash}, ${defaultEducation}::jsonb, ${defaultSkills}::jsonb)
       ON CONFLICT (email) DO NOTHING
-      RETURNING id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName"
+      RETURNING id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
     `;
     if (!rows.length) {
       return c.json({ error: "An account with this email already exists." }, 409);
     }
     const user = rows[0];
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await sql`
+      INSERT INTO email_verifications (user_id, code, expires_at)
+      VALUES (${user.id}, ${code}, NOW() + INTERVAL '15 minutes')
+    `;
+
+    let emailSent = false;
+    if (c.env.RESEND_API_KEY) {
+      const mailRes = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${c.env.RESEND_API_KEY}`
+        },
+        body: JSON.stringify({
+          from: c.env.EMAIL_FROM || "JobSaathi <onboarding@resend.dev>",
+          to: [user.email],
+          subject: "Verify your JobSaathi Email",
+          text: `Your JobSaathi email verification code is: ${code} (valid for 15 minutes).`
+        })
+      }).catch(() => null);
+      emailSent = Boolean(mailRes && mailRes.ok);
+    }
+
     const token = await signJwt({ sub: user.id, email: user.email }, c.env.JWT_SECRET || "jobsaathi-dev-secret");
-    return c.json({ token, user }, 201);
+    return c.json({
+      token,
+      user,
+      requiresVerification: true,
+      emailSent,
+      ...(emailSent ? {} : { devVerificationCode: code })
+    }, 201);
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
@@ -188,7 +218,7 @@ app.post("/api/auth/login", async (c) => {
     const identifier = email.trim().toLowerCase();
     const sql = getSql(c.env);
     const rows = await sql`
-      SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", password_hash
+      SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified", password_hash
       FROM users
       WHERE LOWER(email) = ${identifier} OR phone = ${email.trim()}
       LIMIT 1
@@ -213,7 +243,7 @@ app.get("/api/auth/me", async (c) => {
   if (!authUser) return c.json({ error: "Unauthorized" }, 401);
   const sql = getSql(c.env);
   const users = await sql`
-    SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName"
+    SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
     FROM users WHERE id = ${authUser.sub} LIMIT 1
   `;
   if (!users.length) return c.json({ error: "User not found" }, 404);
@@ -229,6 +259,74 @@ app.get("/api/auth/me", async (c) => {
     applications: apps,
     savedJobIds: saved.map(r => r.job_id)
   });
+});
+
+app.post("/api/auth/verify-email", async (c) => {
+  try {
+    const { email, code } = await c.req.json();
+    if (!email || !code) {
+      return c.json({ error: "Email and 6-digit verification code are required." }, 400);
+    }
+    const sql = getSql(c.env);
+    const rows = await sql`
+      SELECT ev.id, ev.user_id
+      FROM email_verifications ev
+      JOIN users u ON u.id = ev.user_id
+      WHERE LOWER(u.email) = ${email.trim().toLowerCase()}
+        AND ev.code = ${String(code).trim()}
+        AND ev.used = FALSE
+        AND ev.expires_at > NOW()
+      ORDER BY ev.id DESC
+      LIMIT 1
+    `;
+    if (!rows.length) {
+      return c.json({ error: "Invalid or expired verification code." }, 400);
+    }
+    await sql`UPDATE users SET email_verified = TRUE WHERE id = ${rows[0].user_id}`;
+    await sql`UPDATE email_verifications SET used = TRUE WHERE id = ${rows[0].id}`;
+    return c.json({ ok: true, emailVerified: true });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post("/api/auth/resend-verification", async (c) => {
+  try {
+    const { email } = await c.req.json();
+    if (!email) return c.json({ error: "Email is required." }, 400);
+    const sql = getSql(c.env);
+    const users = await sql`SELECT id, email FROM users WHERE LOWER(email) = ${email.trim().toLowerCase()} LIMIT 1`;
+    if (!users.length) return c.json({ error: "Account not found." }, 404);
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await sql`
+      INSERT INTO email_verifications (user_id, code, expires_at)
+      VALUES (${users[0].id}, ${code}, NOW() + INTERVAL '15 minutes')
+    `;
+    let emailSent = false;
+    if (c.env.RESEND_API_KEY) {
+      const mailRes = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${c.env.RESEND_API_KEY}`
+        },
+        body: JSON.stringify({
+          from: c.env.EMAIL_FROM || "JobSaathi <onboarding@resend.dev>",
+          to: [users[0].email],
+          subject: "Verify your JobSaathi Email",
+          text: `Your JobSaathi email verification code is: ${code} (valid for 15 minutes).`
+        })
+      }).catch(() => null);
+      emailSent = Boolean(mailRes && mailRes.ok);
+    }
+    return c.json({
+      ok: true,
+      emailSent,
+      ...(emailSent ? {} : { devVerificationCode: code })
+    });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
 });
 
 app.post("/api/auth/forgot-password", async (c) => {
@@ -328,7 +426,7 @@ app.get("/api/profile", async (c) => {
   if (!authUser) return c.json({ error: "Unauthorized" }, 401);
   const sql = getSql(c.env);
   const rows = await sql`
-    SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName"
+    SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
     FROM users WHERE id = ${authUser.sub} LIMIT 1
   `;
   return rows.length ? c.json({ user: rows[0] }) : c.json({ error: "User not found" }, 404);
