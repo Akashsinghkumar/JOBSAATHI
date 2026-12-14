@@ -3413,66 +3413,35 @@ export default function App() {
         )}
 
         {/* ---------------------------------------------------------
-            STICKY BOTTOM TAB BAR (Matches Mockup: Home | Wishlist | Jobs | Search | Profile)
+            STICKY BOTTOM TAB BAR (Expand Pill Animation)
             --------------------------------------------------------- */}
-        <div className="mobile-bottom-nav" style={{ position: "fixed", bottom: 10, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 24px)", maxWidth: 560, alignItems: "center", justifyContent: "space-around", padding: "6px 8px", borderRadius: 999, border: "1px solid #D5EEEC", background: "#E6F7F6", boxShadow: "0 4px 18px rgba(0, 100, 98, 0.14)", zIndex: 30 }}>
-          
-          <button 
-            onClick={() => {
-              setIsResumeCustomizing(false);
-              setScreen("home");
-            }} 
-            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "home" ? "#FFFFFF" : "transparent", padding: "6px 14px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
-          >
-            <Home size={18} color={screen === "home" ? "var(--primary)" : "#111827"} strokeWidth={screen === "home" ? 2.3 : 1.8} />
-            <span style={{ fontSize: 10, fontWeight: screen === "home" ? 700 : 500, color: screen === "home" ? "var(--primary)" : "#111827" }}>Home</span>
-          </button>
-          
-          <button 
-            onClick={() => {
-              setIsResumeCustomizing(false);
-              setScreen("records");
-            }} 
-            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "records" ? "#FFFFFF" : "transparent", padding: "6px 12px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
-          >
-            <Heart size={18} color={screen === "records" ? "var(--primary)" : "#111827"} strokeWidth={screen === "records" ? 2.3 : 1.8} />
-            <span style={{ fontSize: 10, fontWeight: screen === "records" ? 700 : 500, color: screen === "records" ? "var(--primary)" : "#111827" }}>Wishlist</span>
-          </button>
-
-          <button 
-            onClick={() => {
-              setIsResumeCustomizing(false);
-              setAddStep(1);
-              setScreen("add");
-            }}
-            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "add" ? "#FFFFFF" : "transparent", padding: "6px 12px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
-          >
-            <Briefcase size={18} color={screen === "add" ? "var(--primary)" : "#111827"} strokeWidth={screen === "add" ? 2.3 : 1.8} />
-            <span style={{ fontSize: 10, fontWeight: screen === "add" ? 700 : 500, color: screen === "add" ? "var(--primary)" : "#111827" }}>Jobs</span>
-          </button>
-          
-          <button 
-            onClick={() => {
-              setIsResumeCustomizing(false);
-              setScreen("saathi");
-            }} 
-            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "saathi" ? "#FFFFFF" : "transparent", padding: "6px 12px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
-          >
-            <Search size={18} color={screen === "saathi" ? "var(--primary)" : "#111827"} strokeWidth={screen === "saathi" ? 2.3 : 1.8} />
-            <span style={{ fontSize: 10, fontWeight: screen === "saathi" ? 700 : 500, color: screen === "saathi" ? "var(--primary)" : "#111827" }}>Search</span>
-          </button>
-          
-          <button 
-            onClick={() => {
-              setIsResumeCustomizing(false);
-              setScreen("board");
-            }} 
-            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, background: screen === "board" ? "#FFFFFF" : "transparent", padding: "6px 12px", borderRadius: 999, border: "none", cursor: "pointer", transition: "background 0.15s ease" }}
-          >
-            <User size={18} color={screen === "board" ? "var(--primary)" : "#111827"} strokeWidth={screen === "board" ? 2.3 : 1.8} />
-            <span style={{ fontSize: 10, fontWeight: screen === "board" ? 700 : 500, color: screen === "board" ? "var(--primary)" : "#111827" }}>Profile</span>
-          </button>
-
+        <div className="mobile-bottom-nav" style={{ position: "fixed", bottom: 10, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 24px)", maxWidth: 560, alignItems: "center", justifyContent: "space-between", padding: "6px 8px", borderRadius: 999, border: "1px solid #D5EEEC", background: "#E6F7F6", boxShadow: "0 4px 18px rgba(0, 100, 98, 0.14)", zIndex: 30 }}>
+          {[
+            { id: "home", label: "Home", icon: Home },
+            { id: "records", label: "Wishlist", icon: Heart },
+            { id: "add", label: "Jobs", icon: Briefcase },
+            { id: "saathi", label: "Search", icon: Search },
+            { id: "board", label: "Profile", icon: User }
+          ].map(tab => {
+            const active = screen === tab.id;
+            const IconComp = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setIsResumeCustomizing(false);
+                  if (tab.id === "add") setAddStep(1);
+                  setScreen(tab.id);
+                }}
+                className={`expand-pill-btn ${active ? "active" : ""}`}
+                aria-label={tab.label}
+              >
+                <IconComp size={19} color={active ? "var(--primary)" : "#111827"} strokeWidth={active ? 2.4 : 1.9} />
+                <span className="expand-pill-label">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
       </div>
