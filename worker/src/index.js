@@ -166,7 +166,7 @@ app.post("/api/auth/register", async (c) => {
       INSERT INTO users (name, email, phone, location, password_hash, education, skills)
       VALUES (${name.trim()}, ${email.trim().toLowerCase()}, ${phone.trim()}, ${location.trim() || "India"}, ${passwordHash}, ${defaultEducation}::jsonb, ${defaultSkills}::jsonb)
       ON CONFLICT (email) DO NOTHING
-      RETURNING id, name, email, phone, location, education, skills, projects, experience
+      RETURNING id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName"
     `;
     if (!rows.length) {
       return c.json({ error: "An account with this email already exists." }, 409);
@@ -188,7 +188,7 @@ app.post("/api/auth/login", async (c) => {
     const identifier = email.trim().toLowerCase();
     const sql = getSql(c.env);
     const rows = await sql`
-      SELECT id, name, email, phone, location, education, skills, projects, experience, password_hash
+      SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", password_hash
       FROM users
       WHERE LOWER(email) = ${identifier} OR phone = ${email.trim()}
       LIMIT 1
@@ -213,7 +213,7 @@ app.get("/api/auth/me", async (c) => {
   if (!authUser) return c.json({ error: "Unauthorized" }, 401);
   const sql = getSql(c.env);
   const users = await sql`
-    SELECT id, name, email, phone, location, education, skills, projects, experience
+    SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName"
     FROM users WHERE id = ${authUser.sub} LIMIT 1
   `;
   if (!users.length) return c.json({ error: "User not found" }, 404);
@@ -328,7 +328,7 @@ app.get("/api/profile", async (c) => {
   if (!authUser) return c.json({ error: "Unauthorized" }, 401);
   const sql = getSql(c.env);
   const rows = await sql`
-    SELECT id, name, email, phone, location, education, skills, projects, experience
+    SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName"
     FROM users WHERE id = ${authUser.sub} LIMIT 1
   `;
   return rows.length ? c.json({ user: rows[0] }) : c.json({ error: "User not found" }, 404);
@@ -565,6 +565,83 @@ app.post("/api/ai/chat", async (c) => {
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
+});
+
+// ---------------------------------------------------------
+// 8. Cloudflare R2 Resume Storage (Upload, Download, Delete)
+// ---------------------------------------------------------
+app.post("/api/resume/upload", async (c) => {
+  const authUser = await getAuthUser(c);
+  if (!authUser) return c.json({ error: "Please log in to upload your resume to Cloudflare R2." }, 401);
+  if (!c.env.RESUMES_BUCKET) {
+    return c.json({ error: "R2 bucket (RESUMES_BUCKET) is not bound yet." }, 503);
+  }
+  try {
+    const formData = await c.req.formData();
+    const file = formData.get("file");
+    if (!file || typeof file === "string") {
+      return c.json({ error: "No file uploaded." }, 400);
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      return c.json({ error: "File size must be 5 MB or less." }, 400);
+    }
+
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const key = `resumes/user-${authUser.sub}/${Date.now()}-${safeName}`;
+    const sql = getSql(c.env);
+
+    // Delete previous resume from R2 if one exists
+    const prev = await sql`SELECT resume_key FROM users WHERE id = ${authUser.sub} LIMIT 1`;
+    if (prev.length && prev[0].resume_key) {
+      await c.env.RESUMES_BUCKET.delete(prev[0].resume_key).catch(() => {});
+    }
+
+    await c.env.RESUMES_BUCKET.put(key, await file.arrayBuffer(), {
+      httpMetadata: { contentType: file.type || "application/pdf" }
+    });
+
+    await sql`
+      UPDATE users SET resume_key = ${key}, resume_name = ${file.name}
+      WHERE id = ${authUser.sub}
+    `;
+
+    return c.json({ ok: true, resumeKey: key, resumeName: file.name }, 201);
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get("/api/resume/download", async (c) => {
+  const authUser = await getAuthUser(c);
+  if (!authUser) return c.json({ error: "Unauthorized" }, 401);
+  if (!c.env.RESUMES_BUCKET) {
+    return c.json({ error: "R2 bucket is not bound." }, 503);
+  }
+  const sql = getSql(c.env);
+  const rows = await sql`SELECT resume_key, resume_name FROM users WHERE id = ${authUser.sub} LIMIT 1`;
+  if (!rows.length || !rows[0].resume_key) {
+    return c.json({ error: "No resume uploaded yet." }, 404);
+  }
+  const object = await c.env.RESUMES_BUCKET.get(rows[0].resume_key);
+  if (!object) {
+    return c.json({ error: "Resume file not found in R2." }, 404);
+  }
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set("Content-Disposition", `inline; filename="${rows[0].resume_name || "resume.pdf"}"`);
+  return new Response(object.body, { headers });
+});
+
+app.delete("/api/resume", async (c) => {
+  const authUser = await getAuthUser(c);
+  if (!authUser) return c.json({ error: "Unauthorized" }, 401);
+  const sql = getSql(c.env);
+  const rows = await sql`SELECT resume_key FROM users WHERE id = ${authUser.sub} LIMIT 1`;
+  if (rows.length && rows[0].resume_key && c.env.RESUMES_BUCKET) {
+    await c.env.RESUMES_BUCKET.delete(rows[0].resume_key).catch(() => {});
+  }
+  await sql`UPDATE users SET resume_key = '', resume_name = '' WHERE id = ${authUser.sub}`;
+  return c.json({ ok: true });
 });
 
 // Serve static Vite SPA assets when deployed to Cloudflare Workers

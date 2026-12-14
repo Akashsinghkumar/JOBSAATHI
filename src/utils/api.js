@@ -52,5 +52,30 @@ export const api = {
     request(`/api/applications/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
   runCode: (payload) => request("/api/code/run", { method: "POST", body: JSON.stringify(payload) }),
   aiChat: (message, profileSummary) =>
-    request("/api/ai/chat", { method: "POST", body: JSON.stringify({ message, profileSummary }) })
+    request("/api/ai/chat", { method: "POST", body: JSON.stringify({ message, profileSummary }) }),
+  uploadResume: async (file) => {
+    const token = getAuthToken();
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API_BASE}/api/resume/upload`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+    return data;
+  },
+  downloadResume: async () => {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE}/api/resume/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `Download failed (${res.status})`);
+    }
+    return res.blob();
+  },
+  deleteResume: () => request("/api/resume", { method: "DELETE" })
 };

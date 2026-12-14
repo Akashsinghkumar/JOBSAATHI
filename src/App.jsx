@@ -209,6 +209,8 @@ export default function App() {
   const [showCodingModal, setShowCodingModal] = useState(false);
   const [showPracticeStudio, setShowPracticeStudio] = useState(false);
   const [showAllJobs, setShowAllJobs] = useState(false);
+  const [resumeUploading, setResumeUploading] = useState(false);
+  const [resumeStatusMsg, setResumeStatusMsg] = useState("");
 
   useEffect(() => {
     try {
@@ -2185,6 +2187,116 @@ export default function App() {
               {/* Master Profile General Sections */}
               </div>
               <div className="board-col">
+              {/* Cloud Resume Storage (Cloudflare R2) */}
+              <div className="section-pad">
+                <div style={{ background: "white", borderRadius: 16, padding: 16, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                    <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--text-main)", margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
+                      <UploadCloud size={16} color="var(--primary)" /> Master Resume (Cloudflare R2)
+                    </h3>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: "var(--primary)", background: "var(--primary-light)", padding: "2px 8px", borderRadius: 999 }}>
+                      CLOUD STORAGE
+                    </span>
+                  </div>
+                  <p style={{ fontSize: 11, color: "var(--text-faint)", margin: "0 0 12px", lineHeight: 1.4 }}>
+                    Upload your PDF or DOCX resume (max 5 MB) to Cloudflare R2 so you can access it from any device.
+                  </p>
+
+                  {profile.resumeName ? (
+                    <div style={{ background: "var(--bg-phone)", border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                        <FileText size={16} color="var(--primary)" style={{ flexShrink: 0 }} />
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-main)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {profile.resumeName}
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const blob = await api.downloadResume();
+                              const url = URL.createObjectURL(blob);
+                              window.open(url, "_blank", "noopener,noreferrer");
+                            } catch (err) {
+                              setResumeStatusMsg(err.message);
+                            }
+                          }}
+                          className="action-btn"
+                          style={{ border: "none", background: "var(--primary)", color: "#FFFFFF", fontSize: 11, fontWeight: 700, padding: "5px 10px", borderRadius: 8 }}
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await api.deleteResume();
+                              setProfile(prev => ({ ...prev, resumeKey: "", resumeName: "" }));
+                              setResumeStatusMsg("Resume removed from Cloudflare R2.");
+                            } catch (err) {
+                              setResumeStatusMsg(err.message);
+                            }
+                          }}
+                          className="action-btn"
+                          style={{ border: "1px solid var(--border-color)", background: "#FFFFFF", color: "var(--red)", fontSize: 11, fontWeight: 700, padding: "5px 10px", borderRadius: 8 }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 8,
+                      padding: "10px 14px",
+                      borderRadius: 12,
+                      border: "1.5px dashed var(--primary)",
+                      background: "var(--primary-light)",
+                      color: "var(--primary)",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: resumeUploading ? "wait" : "pointer"
+                    }}
+                  >
+                    <UploadCloud size={16} />
+                    <span>{resumeUploading ? "Uploading to Cloudflare R2..." : profile.resumeName ? "Replace Resume (PDF / DOCX)" : "Upload Resume (PDF / DOCX)"}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx"
+                      disabled={resumeUploading}
+                      style={{ display: "none" }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setResumeUploading(true);
+                        setResumeStatusMsg("");
+                        try {
+                          const res = await api.uploadResume(file);
+                          setProfile(prev => ({ ...prev, resumeKey: res.resumeKey, resumeName: res.resumeName }));
+                          setResumeStatusMsg(`Uploaded "${res.resumeName}" to Cloudflare R2!`);
+                        } catch (err) {
+                          setResumeStatusMsg(err.message);
+                        } finally {
+                          setResumeUploading(false);
+                          e.target.value = "";
+                        }
+                      }}
+                    />
+                  </label>
+
+                  {resumeStatusMsg && (
+                    <p style={{ fontSize: 11, fontWeight: 600, color: resumeStatusMsg.startsWith("Uploaded") ? "var(--green)" : "var(--red)", margin: "8px 0 0" }}>
+                      {resumeStatusMsg}
+                    </p>
+                  )}
+                </div>
+              </div>
+
               <div className="section-pad">
                 <h3 style={{ fontSize: 14.5, fontWeight: 800, color: "var(--text-main)", margin: "0 0 10px", fontFamily: "var(--font-heading)" }}>
                   Master Profile Sections

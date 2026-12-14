@@ -15,3 +15,7 @@ run_worker_first = ["/api/*"]
 [vars]
 JUDGE0_URL = "https://ce.judge0.com"
 OPENAI_MODEL = "gpt-4o-mini"
+
+[[r2_buckets]]
+binding = "RESUMES_BUCKET"
+bucket_name = "jobsaathi-resumes"

@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
   skills JSONB DEFAULT '[]'::jsonb,
   projects JSONB DEFAULT '[]'::jsonb,
   experience JSONB DEFAULT '[]'::jsonb,
+  resume_key TEXT DEFAULT '',
+  resume_name TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
