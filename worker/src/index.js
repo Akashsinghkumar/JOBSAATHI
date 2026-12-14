@@ -18,12 +18,58 @@ function getSql(env) {
 }
 
 // ---------------------------------------------------------
-// Web Crypto Helpers (Password Hashing + HMAC-SHA256 JWT)
+// Web Crypto Helpers (Salted PBKDF2-SHA256 + HMAC-SHA256 JWT)
 // ---------------------------------------------------------
+function toHex(bytes) {
+  return Array.from(new Uint8Array(bytes)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function fromHex(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
 async function hashPassword(password) {
-  const data = new TextEncoder().encode(password);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  return `${toHex(salt)}:${toHex(derived)}`;
+}
+
+async function verifyPassword(password, storedHash) {
+  if (!storedHash) return false;
+  if (!storedHash.includes(":")) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(password));
+    return toHex(digest) === storedHash;
+  }
+  const [saltHex, hashHex] = storedHash.split(":");
+  const salt = fromHex(saltHex);
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  return toHex(derived) === hashHex;
 }
 
 function toBase64Url(input) {
@@ -104,12 +150,21 @@ app.post("/api/auth/register", async (c) => {
     if (!name || !email || !password) {
       return c.json({ error: "Name, email, and password are required." }, 400);
     }
+    if (String(password).length < 6) {
+      return c.json({ error: "Password must be at least 6 characters." }, 400);
+    }
     const sql = getSql(c.env);
     const passwordHash = await hashPassword(password);
     const defaultSkills = JSON.stringify(["Java", "SQL", "HTML", "CSS", "Javascript", "DSA", "Python"]);
+    const defaultEducation = JSON.stringify({
+      degree: "B.Tech / Graduate",
+      school: "Update your college in Settings",
+      year: "2026 Batch",
+      score: "8.0 CGPA"
+    });
     const rows = await sql`
-      INSERT INTO users (name, email, phone, location, password_hash, skills)
-      VALUES (${name.trim()}, ${email.trim().toLowerCase()}, ${phone.trim()}, ${location.trim() || "India"}, ${passwordHash}, ${defaultSkills}::jsonb)
+      INSERT INTO users (name, email, phone, location, password_hash, education, skills)
+      VALUES (${name.trim()}, ${email.trim().toLowerCase()}, ${phone.trim()}, ${location.trim() || "India"}, ${passwordHash}, ${defaultEducation}::jsonb, ${defaultSkills}::jsonb)
       ON CONFLICT (email) DO NOTHING
       RETURNING id, name, email, phone, location, education, skills, projects, experience
     `;
@@ -132,22 +187,119 @@ app.post("/api/auth/login", async (c) => {
     }
     const identifier = email.trim().toLowerCase();
     const sql = getSql(c.env);
-    const passwordHash = await hashPassword(password);
     const rows = await sql`
-      SELECT id, name, email, phone, location, education, skills, projects, experience
+      SELECT id, name, email, phone, location, education, skills, projects, experience, password_hash
       FROM users
-      WHERE (LOWER(email) = ${identifier} OR phone = ${email.trim()}) AND password_hash = ${passwordHash}
+      WHERE LOWER(email) = ${identifier} OR phone = ${email.trim()}
       LIMIT 1
     `;
     if (!rows.length) {
       return c.json({ error: "Invalid email/mobile or password." }, 401);
     }
-    const user = rows[0];
+    const { password_hash, ...user } = rows[0];
+    const ok = await verifyPassword(password, password_hash);
+    if (!ok) {
+      return c.json({ error: "Invalid email/mobile or password." }, 401);
+    }
     const token = await signJwt({ sub: user.id, email: user.email }, c.env.JWT_SECRET || "jobsaathi-dev-secret");
     return c.json({ token, user });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
+});
+
+app.get("/api/auth/me", async (c) => {
+  const authUser = await getAuthUser(c);
+  if (!authUser) return c.json({ error: "Unauthorized" }, 401);
+  const sql = getSql(c.env);
+  const users = await sql`
+    SELECT id, name, email, phone, location, education, skills, projects, experience
+    FROM users WHERE id = ${authUser.sub} LIMIT 1
+  `;
+  if (!users.length) return c.json({ error: "User not found" }, 404);
+  const apps = await sql`
+    SELECT id, company, role, status, salary, link, notes, applied_date AS date
+    FROM applications WHERE user_id = ${authUser.sub} ORDER BY id DESC
+  `;
+  const saved = await sql`
+    SELECT job_id FROM saved_jobs WHERE user_id = ${authUser.sub}
+  `;
+  return c.json({
+    user: users[0],
+    applications: apps,
+    savedJobIds: saved.map(r => r.job_id)
+  });
+});
+
+app.post("/api/auth/forgot-password", async (c) => {
+  try {
+    const { email } = await c.req.json();
+    if (!email) return c.json({ error: "Email is required." }, 400);
+    const sql = getSql(c.env);
+    const users = await sql`SELECT id, email FROM users WHERE LOWER(email) = ${email.trim().toLowerCase()} LIMIT 1`;
+    if (!users.length) {
+      return c.json({ error: "No account found with that email." }, 404);
+    }
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await sql`
+      INSERT INTO password_resets (user_id, reset_code, expires_at)
+      VALUES (${users[0].id}, ${code}, NOW() + INTERVAL '15 minutes')
+    `;
+    return c.json({
+      ok: true,
+      message: "Reset code generated (valid for 15 minutes).",
+      devResetCode: code
+    });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post("/api/auth/reset-password", async (c) => {
+  try {
+    const { email, resetCode, newPassword } = await c.req.json();
+    if (!email || !resetCode || !newPassword || String(newPassword).length < 6) {
+      return c.json({ error: "Valid email, 6-digit reset code, and 6+ char password required." }, 400);
+    }
+    const sql = getSql(c.env);
+    const rows = await sql`
+      SELECT pr.id, pr.user_id
+      FROM password_resets pr
+      JOIN users u ON u.id = pr.user_id
+      WHERE LOWER(u.email) = ${email.trim().toLowerCase()}
+        AND pr.reset_code = ${String(resetCode).trim()}
+        AND pr.used = FALSE
+        AND pr.expires_at > NOW()
+      ORDER BY pr.id DESC
+      LIMIT 1
+    `;
+    if (!rows.length) {
+      return c.json({ error: "Invalid or expired reset code." }, 400);
+    }
+    const newHash = await hashPassword(newPassword);
+    await sql`UPDATE users SET password_hash = ${newHash} WHERE id = ${rows[0].user_id}`;
+    await sql`UPDATE password_resets SET used = TRUE WHERE id = ${rows[0].id}`;
+    return c.json({ ok: true, message: "Password updated. You can now log in." });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post("/api/auth/change-password", async (c) => {
+  const authUser = await getAuthUser(c);
+  if (!authUser) return c.json({ error: "Unauthorized" }, 401);
+  const { currentPassword, newPassword } = await c.req.json();
+  if (!currentPassword || !newPassword || String(newPassword).length < 6) {
+    return c.json({ error: "Current password and 6+ char new password required." }, 400);
+  }
+  const sql = getSql(c.env);
+  const users = await sql`SELECT id, password_hash FROM users WHERE id = ${authUser.sub} LIMIT 1`;
+  if (!users.length) return c.json({ error: "User not found" }, 404);
+  const valid = await verifyPassword(currentPassword, users[0].password_hash);
+  if (!valid) return c.json({ error: "Current password is incorrect." }, 401);
+  const newHash = await hashPassword(newPassword);
+  await sql`UPDATE users SET password_hash = ${newHash} WHERE id = ${authUser.sub}`;
+  return c.json({ ok: true });
 });
 
 // ---------------------------------------------------------
@@ -173,12 +325,28 @@ app.put("/api/profile", async (c) => {
     UPDATE users
     SET
       name = COALESCE(${body.name ?? null}, name),
+      phone = COALESCE(${body.phone ?? null}, phone),
       location = COALESCE(${body.location ?? null}, location),
+      education = COALESCE(${body.education ? JSON.stringify(body.education) : null}::jsonb, education),
       skills = COALESCE(${body.skills ? JSON.stringify(body.skills) : null}::jsonb, skills)
     WHERE id = ${authUser.sub}
     RETURNING id, name, email, phone, location, education, skills, projects, experience
   `;
   return c.json({ user: rows[0] });
+});
+
+app.post("/api/saved-jobs/:jobId", async (c) => {
+  const authUser = await getAuthUser(c);
+  if (!authUser) return c.json({ error: "Unauthorized" }, 401);
+  const jobId = Number(c.req.param("jobId"));
+  const sql = getSql(c.env);
+  const existing = await sql`SELECT 1 FROM saved_jobs WHERE user_id = ${authUser.sub} AND job_id = ${jobId}`;
+  if (existing.length) {
+    await sql`DELETE FROM saved_jobs WHERE user_id = ${authUser.sub} AND job_id = ${jobId}`;
+    return c.json({ saved: false });
+  }
+  await sql`INSERT INTO saved_jobs (user_id, job_id) VALUES (${authUser.sub}, ${jobId}) ON CONFLICT DO NOTHING`;
+  return c.json({ saved: true });
 });
 
 // ---------------------------------------------------------

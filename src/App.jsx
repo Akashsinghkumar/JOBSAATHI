@@ -221,9 +221,12 @@ export default function App() {
   }, [profile, applications, savedJobIds]);
 
   // Auth (Login / Registration) & Location states
-  const [authScreen, setAuthScreen] = useState(null); // null, "login", "register"
+  const [authScreen, setAuthScreen] = useState(null); // null, "login", "register", "forgot"
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [authInfo, setAuthInfo] = useState("");
+  const [resetStep, setResetStep] = useState("request"); // "request" | "confirm"
+  const [resetCode, setResetCode] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(getAuthToken()));
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [locationInput, setLocationInput] = useState("");
@@ -256,7 +259,7 @@ export default function App() {
   useEffect(() => {
     const token = getAuthToken();
     if (!token) return;
-    api.getProfile()
+    api.me()
       .then((res) => {
         if (res?.user) {
           setProfile(prev => ({
@@ -264,6 +267,12 @@ export default function App() {
             ...res.user,
             skills: Array.isArray(res.user.skills) && res.user.skills.length ? res.user.skills : prev.skills
           }));
+          if (Array.isArray(res.applications) && res.applications.length) {
+            setApplications(res.applications);
+          }
+          if (Array.isArray(res.savedJobIds)) {
+            setSavedJobIds(res.savedJobIds);
+          }
           setIsLoggedIn(true);
         }
       })
@@ -2927,7 +2936,7 @@ export default function App() {
                   />
                 </div>
                 <span style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", fontWeight: 600 }}>
-                  {authScreen === "login" ? "Sign In" : "Register"}
+                  {authScreen === "login" ? "Sign In" : authScreen === "register" ? "Register" : "Reset Password"}
                 </span>
               </div>
 
@@ -2935,13 +2944,17 @@ export default function App() {
               <div style={{ flex: 1, overflowY: "auto", background: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: "24px 22px 28px" }}>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 20 }}>
                   <div style={{ width: 52, height: 52, borderRadius: 16, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
-                    {authScreen === "login" ? <Briefcase size={24} color="var(--primary)" /> : <User size={24} color="var(--primary)" />}
+                    {authScreen === "login" ? <Briefcase size={24} color="var(--primary)" /> : authScreen === "register" ? <User size={24} color="var(--primary)" /> : <Lock size={24} color="var(--primary)" />}
                   </div>
                   <h2 style={{ fontSize: 21, fontWeight: 800, color: "var(--text-main)", margin: 0, fontFamily: "var(--font-heading)" }}>
-                    {authScreen === "login" ? "Welcome Back!" : "Create Account"}
+                    {authScreen === "login" ? "Welcome Back!" : authScreen === "register" ? "Create Account" : "Reset Password"}
                   </h2>
                   <p style={{ fontSize: 12.5, color: "var(--text-faint)", margin: "4px 0 0" }}>
-                    {authScreen === "login" ? "Login to your JobSaathi account" : "Join JobSaathi and find your dream job"}
+                    {authScreen === "login"
+                      ? "Login to your JobSaathi account"
+                      : authScreen === "register"
+                      ? "Join JobSaathi and find your dream job"
+                      : "Recover your account using a 6-digit reset code"}
                   </p>
                 </div>
 
@@ -2949,6 +2962,37 @@ export default function App() {
                   onSubmit={async (e) => {
                     e.preventDefault();
                     setAuthError("");
+                    setAuthInfo("");
+                    if (authScreen === "forgot") {
+                      setAuthLoading(true);
+                      try {
+                        if (resetStep === "request") {
+                          const res = await api.forgotPassword(authForm.email.trim());
+                          setResetStep("confirm");
+                          setAuthInfo(
+                            res.devResetCode
+                              ? `Reset code: ${res.devResetCode} (valid 15 mins)`
+                              : "Reset code generated. Enter it below."
+                          );
+                        } else {
+                          await api.resetPassword({
+                            email: authForm.email.trim(),
+                            resetCode: resetCode.trim(),
+                            newPassword: authForm.password
+                          });
+                          setAuthScreen("login");
+                          setResetStep("request");
+                          setResetCode("");
+                          setAuthInfo("Password updated! Please log in with your new password.");
+                        }
+                      } catch (err) {
+                        setAuthError(err.message || "Could not process password reset.");
+                      } finally {
+                        setAuthLoading(false);
+                      }
+                      return;
+                    }
+
                     if (authScreen === "register" && authForm.password !== authForm.confirmPassword) {
                       setAuthError("Passwords do not match.");
                       return;
@@ -2988,23 +3032,7 @@ export default function App() {
                     } catch (err) {
                       const isNetworkError = err instanceof TypeError || /failed to fetch|network/i.test(err.message);
                       if (isNetworkError) {
-                        // Offline local fallback when Worker isn't running
-                        if (authScreen === "register" && authForm.name.trim()) {
-                          setProfile(prev => ({
-                            ...prev,
-                            name: authForm.name.trim(),
-                            email: authForm.email.trim() || prev.email,
-                            phone: authForm.phone.trim() || prev.phone,
-                            location: authForm.location.trim() || prev.location
-                          }));
-                        }
-                        setActivePush({
-                          id: Date.now(),
-                          title: authScreen === "login" ? "Signed in (Local Mode)" : "Profile saved locally!",
-                          body: `Welcome, ${authForm.name.trim() || profile.name}. Deploy Worker to sync with Neon DB.`,
-                          time: "Just now"
-                        });
-                        setAuthScreen(null);
+                        setAuthError("Backend API is offline right now. Run the Cloudflare Worker (`cd worker && npm run dev`) or deploy it to log in.");
                       } else {
                         setAuthError(err.message || "Authentication failed.");
                       }
@@ -3017,6 +3045,11 @@ export default function App() {
                   {authError && (
                     <div style={{ background: "var(--red-bg)", border: "1px solid #FECACA", color: "var(--red)", padding: "9px 12px", borderRadius: 10, fontSize: 12, fontWeight: 600 }}>
                       {authError}
+                    </div>
+                  )}
+                  {authInfo && (
+                    <div style={{ background: "var(--green-bg)", border: "1px solid #BBF7D0", color: "var(--green)", padding: "9px 12px", borderRadius: 10, fontSize: 12, fontWeight: 600 }}>
+                      {authInfo}
                     </div>
                   )}
                   {authScreen === "register" && (
@@ -3080,6 +3113,23 @@ export default function App() {
                     </>
                   )}
 
+                  {authScreen === "forgot" && resetStep === "confirm" && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                      <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                        <ShieldCheck size={14} color="var(--primary)" />
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        placeholder="6-digit Reset Code"
+                        value={resetCode}
+                        onChange={(e) => setResetCode(e.target.value)}
+                        style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
+                      />
+                    </div>
+                  )}
+
+                  {(authScreen !== "forgot" || resetStep === "confirm") && (
                   <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
                     <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                       <Lock size={14} color="var(--primary)" />
@@ -3087,7 +3137,7 @@ export default function App() {
                     <input
                       type={showPassword ? "text" : "password"}
                       required
-                      placeholder="Password"
+                      placeholder={authScreen === "forgot" ? "New Password (6+ characters)" : "Password"}
                       value={authForm.password}
                       onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
                       style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
@@ -3096,6 +3146,7 @@ export default function App() {
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
+                  )}
 
                   {authScreen === "register" && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
@@ -3118,11 +3169,20 @@ export default function App() {
 
                   {authScreen === "login" ? (
                     <div style={{ textAlign: "right" }}>
-                      <button type="button" style={{ background: "none", border: "none", color: "var(--primary)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthError("");
+                          setAuthInfo("");
+                          setResetStep("request");
+                          setAuthScreen("forgot");
+                        }}
+                        style={{ background: "none", border: "none", color: "var(--primary)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                      >
                         Forgot Password?
                       </button>
                     </div>
-                  ) : (
+                  ) : authScreen === "register" ? (
                     <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--text-body)", cursor: "pointer" }}>
                       <input
                         type="checkbox"
@@ -3134,7 +3194,7 @@ export default function App() {
                         I agree to the <span style={{ color: "var(--primary)", fontWeight: 600 }}>Terms &amp; Conditions</span> and <span style={{ color: "var(--primary)", fontWeight: 600 }}>Privacy Policy</span>
                       </span>
                     </label>
-                  )}
+                  ) : null}
 
                   <button
                     type="submit"
@@ -3142,38 +3202,27 @@ export default function App() {
                     className="action-btn"
                     style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "none", background: "var(--primary)", color: "#FFFFFF", fontSize: 14, fontWeight: 700, cursor: "pointer", marginTop: 4, opacity: authLoading ? 0.7 : 1 }}
                   >
-                    {authLoading ? "Please wait..." : authScreen === "login" ? "Login" : "Create Account"}
+                    {authLoading
+                      ? "Please wait..."
+                      : authScreen === "login"
+                      ? "Login"
+                      : authScreen === "register"
+                      ? "Create Account"
+                      : resetStep === "request"
+                      ? "Send Reset Code"
+                      : "Update Password"}
                   </button>
                 </form>
-
-                {/* Social Login Divider */}
-                <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 14px" }}>
-                  <div style={{ flex: 1, height: 1, background: "var(--border-color)" }} />
-                  <span style={{ fontSize: 11.5, color: "var(--text-faint)" }}>
-                    {authScreen === "login" ? "Or continue with" : "Or sign up with"}
-                  </span>
-                  <div style={{ flex: 1, height: 1, background: "var(--border-color)" }} />
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
-                  {["Google", "Facebook", "Apple"].map(provider => (
-                    <button
-                      key={provider}
-                      type="button"
-                      onClick={() => setAuthScreen(null)}
-                      className="action-btn"
-                      style={{ padding: "9px 6px", borderRadius: 10, border: "1px solid var(--border-color)", background: "#FFFFFF", fontSize: 12, fontWeight: 700, color: "var(--text-main)" }}
-                    >
-                      {provider}
-                    </button>
-                  ))}
-                </div>
 
                 <p style={{ textAlign: "center", fontSize: 12, color: "var(--text-body)", marginTop: 18 }}>
                   {authScreen === "login" ? "Don't have an account? " : "Already have an account? "}
                   <button
                     type="button"
-                    onClick={() => setAuthScreen(authScreen === "login" ? "register" : "login")}
+                    onClick={() => {
+                      setAuthError("");
+                      setAuthInfo("");
+                      setAuthScreen(authScreen === "login" ? "register" : "login");
+                    }}
                     style={{ background: "none", border: "none", color: "var(--primary)", fontWeight: 700, cursor: "pointer", fontSize: 12 }}
                   >
                     {authScreen === "login" ? "Create Account" : "Login"}
