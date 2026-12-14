@@ -16,9 +16,10 @@ run_worker_first = ["/api/*"]
 JUDGE0_URL = "https://ce.judge0.com"
 OPENAI_MODEL = "gpt-4o-mini"
 
-[[r2_buckets]]
-binding = "RESUMES_BUCKET"
-bucket_name = "jobsaathi-resumes"
+# Enable R2 in Cloudflare Dashboard, create 'jobsaathi-resumes', then uncomment:
+# [[r2_buckets]]
+# binding = "RESUMES_BUCKET"
+# bucket_name = "jobsaathi-resumes"
 
 # Set secrets via `wrangler secret put`:
 # wrangler secret put DATABASE_URL
