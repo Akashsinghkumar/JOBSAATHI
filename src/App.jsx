@@ -257,6 +257,16 @@ export default function App() {
   });
 
   useEffect(() => {
+    api.getJobs()
+      .then((res) => {
+        if (Array.isArray(res?.jobs) && res.jobs.length > 0) {
+          setJobs(res.jobs.map(j => ({ ...j, postedAgo: j.postedDate || "Live" })));
+        }
+      })
+      .catch(() => {
+        // Keep bundled curated jobs when running purely static
+      });
+
     const token = getAuthToken();
     if (!token) return;
     api.me()
@@ -473,21 +483,31 @@ export default function App() {
     }, 250);
   };
 
-  // Profile Skills Manager
+  // Profile Skills Manager (persists to Neon when logged in)
   const addProfileSkill = (skill) => {
-    if (!profile.skills.some(s => s.toLowerCase() === skill.toLowerCase())) {
+    const trimmed = skill.trim();
+    if (!trimmed) return;
+    if (!profile.skills.some(s => s.toLowerCase() === trimmed.toLowerCase())) {
+      const nextSkills = [...profile.skills, trimmed];
       setProfile(prev => ({
         ...prev,
-        skills: [...prev.skills, skill]
+        skills: nextSkills
       }));
+      if (getAuthToken()) {
+        api.updateProfile({ skills: nextSkills }).catch(() => {});
+      }
     }
   };
 
   const removeProfileSkill = (skill) => {
+    const nextSkills = profile.skills.filter(s => s !== skill);
     setProfile(prev => ({
       ...prev,
-      skills: prev.skills.filter(s => s !== skill)
+      skills: nextSkills
     }));
+    if (getAuthToken()) {
+      api.updateProfile({ skills: nextSkills }).catch(() => {});
+    }
   };
 
   // Open resume builder for specific job
@@ -557,22 +577,32 @@ export default function App() {
     }
   };
 
-  // Submit manual app tracking form
-  const handleSaveManualRecord = (e) => {
+  // Submit manual app tracking form (persists to Neon when logged in)
+  const handleSaveManualRecord = async (e) => {
     e.preventDefault();
     if (!newApp.company || !newApp.role) return;
     
-    const newLog = {
-      id: Date.now(),
+    const payload = {
       company: newApp.company,
       role: newApp.role,
       status: newApp.status,
       date: "Today",
       salary: newApp.salary || "Not Specified",
-      link: newApp.link || ""
+      link: newApp.link || "",
+      notes: newApp.notes || ""
     };
+
+    let created = { id: Date.now(), ...payload };
+    if (getAuthToken()) {
+      try {
+        const res = await api.createApplication(payload);
+        if (res?.application) created = res.application;
+      } catch {
+        // fallback to local
+      }
+    }
     
-    setApplications([newLog, ...applications]);
+    setApplications([created, ...applications]);
     setNewApp({ company: "", role: "", location: "", salary: "", status: "Applied", notes: "", link: "" });
     setAddStep(1);
     setScreen("records");

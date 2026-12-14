@@ -245,9 +245,27 @@ app.post("/api/auth/forgot-password", async (c) => {
       INSERT INTO password_resets (user_id, reset_code, expires_at)
       VALUES (${users[0].id}, ${code}, NOW() + INTERVAL '15 minutes')
     `;
+
+    if (c.env.RESEND_API_KEY) {
+      await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${c.env.RESEND_API_KEY}`
+        },
+        body: JSON.stringify({
+          from: c.env.EMAIL_FROM || "JobSaathi <onboarding@resend.dev>",
+          to: [users[0].email],
+          subject: "JobSaathi Password Reset Code",
+          text: `Your JobSaathi password reset code is: ${code} (valid for 15 minutes).`
+        })
+      });
+      return c.json({ ok: true, message: "Reset code sent to your email." });
+    }
+
     return c.json({
       ok: true,
-      message: "Reset code generated (valid for 15 minutes).",
+      message: "Reset code generated (valid for 15 minutes). Configure RESEND_API_KEY to send via email.",
       devResetCode: code
     });
   } catch (err) {
