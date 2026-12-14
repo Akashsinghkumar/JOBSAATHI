@@ -354,6 +354,27 @@ export default function App() {
     computedJobs.reduce((acc, job) => acc + job.matchScore, 0) / computedJobs.length
   );
 
+  // Dynamically compute top missing skills & projected match rate for AI Insight
+  const missingSkillCounts = {};
+  computedJobs.forEach(job => {
+    job.missingSkills.forEach(skill => {
+      missingSkillCounts[skill] = (missingSkillCounts[skill] || 0) + 1;
+    });
+  });
+  const topMissingSkills = Object.entries(missingSkillCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([skill]) => skill);
+
+  const projectedMatchScore = topMissingSkills.length > 0
+    ? Math.round(
+        jobs.reduce(
+          (acc, job) => acc + calculateMatchScore([...profile.skills, ...topMissingSkills], job.jd.skills),
+          0
+        ) / jobs.length
+      )
+    : averageMatchScore;
+
   // Simulate notification timeout
   useEffect(() => {
     if (activePush) {
@@ -1308,7 +1329,13 @@ export default function App() {
                       <div style={{ background: "var(--primary-light)", borderRadius: 10, padding: "8px 12px", borderLeft: `3.5px solid var(--primary)` }}>
                         <p style={{ fontSize: 11.5, color: "var(--primary)", fontWeight: 700, margin: 0 }}>AI Insight</p>
                         <p style={{ fontSize: 11, color: "var(--text-body)", margin: "2px 0 0", lineHeight: 1.35 }}>
-                          Add <strong>SQL</strong> and <strong>Spring Boot</strong> to increase match rate to 92%.
+                          {topMissingSkills.length === 0 ? (
+                            <>Your profile already covers all required skills across current listings ({averageMatchScore}%).</>
+                          ) : topMissingSkills.length === 1 ? (
+                            <>Add <strong>{topMissingSkills[0]}</strong> to increase match rate to <strong>{projectedMatchScore}%</strong>.</>
+                          ) : (
+                            <>Add <strong>{topMissingSkills[0]}</strong> and <strong>{topMissingSkills[1]}</strong> to increase match rate to <strong>{projectedMatchScore}%</strong>.</>
+                          )}
                         </p>
                       </div>
                     </div>
