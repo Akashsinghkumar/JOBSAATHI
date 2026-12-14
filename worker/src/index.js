@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { neon } from "@neondatabase/serverless";
+import { WorkerMailer } from "worker-mailer";
 
 const app = new Hono();
 
@@ -15,6 +16,56 @@ function getSql(env) {
     throw new Error("DATABASE_URL secret is not configured.");
   }
   return neon(env.DATABASE_URL);
+}
+
+async function sendEmail(env, { to, subject, text, html }) {
+  if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
+    try {
+      const port = Number(env.SMTP_PORT || 465);
+      await WorkerMailer.send(
+        {
+          host: env.SMTP_HOST,
+          port,
+          secure: port === 465,
+          startTls: port === 587,
+          credentials: {
+            username: env.SMTP_USER,
+            password: env.SMTP_PASS
+          },
+          authType: ["plain", "login"]
+        },
+        {
+          from: { name: "JobSaathi", email: env.SMTP_FROM || env.SMTP_USER },
+          to,
+          subject,
+          text,
+          html
+        }
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  if (env.RESEND_API_KEY) {
+    const mailRes = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${env.RESEND_API_KEY}`
+      },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM || "JobSaathi <onboarding@resend.dev>",
+        to: [to],
+        subject,
+        text
+      })
+    }).catch(() => null);
+    return Boolean(mailRes && mailRes.ok);
+  }
+
+  return false;
 }
 
 // ---------------------------------------------------------
@@ -178,23 +229,12 @@ app.post("/api/auth/register", async (c) => {
       VALUES (${user.id}, ${code}, NOW() + INTERVAL '15 minutes')
     `;
 
-    let emailSent = false;
-    if (c.env.RESEND_API_KEY) {
-      const mailRes = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${c.env.RESEND_API_KEY}`
-        },
-        body: JSON.stringify({
-          from: c.env.EMAIL_FROM || "JobSaathi <onboarding@resend.dev>",
-          to: [user.email],
-          subject: "Verify your JobSaathi Email",
-          text: `Your JobSaathi email verification code is: ${code} (valid for 15 minutes).`
-        })
-      }).catch(() => null);
-      emailSent = Boolean(mailRes && mailRes.ok);
-    }
+    const emailSent = await sendEmail(c.env, {
+      to: user.email,
+      subject: "Verify your JobSaathi Email",
+      text: `Your JobSaathi email verification code is: ${code} (valid for 15 minutes).`,
+      html: `<div style="font-family:sans-serif;padding:16px"><h2>Welcome to JobSaathi!</h2><p>Your 6-digit email verification code is:</p><h1 style="color:#00A5AB;letter-spacing:4px">${code}</h1><p>This code is valid for 15 minutes.</p></div>`
+    });
 
     const token = await signJwt({ sub: user.id, email: user.email }, c.env.JWT_SECRET || "jobsaathi-dev-secret");
     return c.json({
@@ -302,23 +342,12 @@ app.post("/api/auth/resend-verification", async (c) => {
       INSERT INTO email_verifications (user_id, code, expires_at)
       VALUES (${users[0].id}, ${code}, NOW() + INTERVAL '15 minutes')
     `;
-    let emailSent = false;
-    if (c.env.RESEND_API_KEY) {
-      const mailRes = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${c.env.RESEND_API_KEY}`
-        },
-        body: JSON.stringify({
-          from: c.env.EMAIL_FROM || "JobSaathi <onboarding@resend.dev>",
-          to: [users[0].email],
-          subject: "Verify your JobSaathi Email",
-          text: `Your JobSaathi email verification code is: ${code} (valid for 15 minutes).`
-        })
-      }).catch(() => null);
-      emailSent = Boolean(mailRes && mailRes.ok);
-    }
+    const emailSent = await sendEmail(c.env, {
+      to: users[0].email,
+      subject: "Verify your JobSaathi Email",
+      text: `Your JobSaathi email verification code is: ${code} (valid for 15 minutes).`,
+      html: `<div style="font-family:sans-serif;padding:16px"><h2>JobSaathi Email Verification</h2><p>Your 6-digit verification code is:</p><h1 style="color:#00A5AB;letter-spacing:4px">${code}</h1><p>Valid for 15 minutes.</p></div>`
+    });
     return c.json({
       ok: true,
       emailSent,
@@ -344,26 +373,20 @@ app.post("/api/auth/forgot-password", async (c) => {
       VALUES (${users[0].id}, ${code}, NOW() + INTERVAL '15 minutes')
     `;
 
-    if (c.env.RESEND_API_KEY) {
-      await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${c.env.RESEND_API_KEY}`
-        },
-        body: JSON.stringify({
-          from: c.env.EMAIL_FROM || "JobSaathi <onboarding@resend.dev>",
-          to: [users[0].email],
-          subject: "JobSaathi Password Reset Code",
-          text: `Your JobSaathi password reset code is: ${code} (valid for 15 minutes).`
-        })
-      });
+    const emailSent = await sendEmail(c.env, {
+      to: users[0].email,
+      subject: "JobSaathi Password Reset Code",
+      text: `Your JobSaathi password reset code is: ${code} (valid for 15 minutes).`,
+      html: `<div style="font-family:sans-serif;padding:16px"><h2>JobSaathi Password Reset</h2><p>Your 6-digit password reset code is:</p><h1 style="color:#00A5AB;letter-spacing:4px">${code}</h1><p>Valid for 15 minutes.</p></div>`
+    });
+
+    if (emailSent) {
       return c.json({ ok: true, message: "Reset code sent to your email." });
     }
 
     return c.json({
       ok: true,
-      message: "Reset code generated (valid for 15 minutes). Configure RESEND_API_KEY to send via email.",
+      message: "Reset code generated (valid for 15 minutes). Configure SMTP secrets to send via email.",
       devResetCode: code
     });
   } catch (err) {
