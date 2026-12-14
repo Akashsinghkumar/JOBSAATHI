@@ -206,13 +206,8 @@ app.post("/api/auth/register", async (c) => {
     }
     const sql = getSql(c.env);
     const passwordHash = await hashPassword(password);
-    const defaultSkills = JSON.stringify(["Java", "SQL", "HTML", "CSS", "Javascript", "DSA", "Python"]);
-    const defaultEducation = JSON.stringify({
-      degree: "B.Tech / Graduate",
-      school: "Update your college in Settings",
-      year: "2026 Batch",
-      score: "8.0 CGPA"
-    });
+    const defaultSkills = JSON.stringify([]);
+    const defaultEducation = JSON.stringify({});
     const rows = await sql`
       INSERT INTO users (name, email, phone, location, password_hash, education, skills)
       VALUES (${name.trim()}, ${email.trim().toLowerCase()}, ${phone.trim()}, ${location.trim() || "India"}, ${passwordHash}, ${defaultEducation}::jsonb, ${defaultSkills}::jsonb)

@@ -49,7 +49,6 @@ import {
   Code2
 } from "lucide-react";
 
-import { MOCK_JOBS } from "./data/mockJobs";
 import { SUGGESTED_COURSES } from "./data/courses";
 import { MOCK_TESTS } from "./data/mockTests";
 import { JOB_CATEGORIES } from "./data/officialCompanies";
@@ -69,61 +68,25 @@ import {
 } from "./utils/resumeTemplates";
 
 // ---------------------------------------------------------
-// Default Profile Data (Rohan Sharma)
+// Clean Empty Profile (Populated by real user & Neon Postgres)
 // ---------------------------------------------------------
 const DEFAULT_PROFILE = {
-  name: "Rohan Sharma",
-  email: "rohan.sharma2026@gmail.com",
-  phone: "+91 98765 43210",
-  location: "Bangalore, Karnataka",
+  name: "Guest User",
+  email: "",
+  phone: "",
+  location: "",
   education: {
-    degree: "B.Tech in Computer Science",
-    school: "RV College of Engineering, Bangalore",
-    year: "2026 Batch",
-    score: "8.45 CGPA"
+    degree: "",
+    school: "",
+    year: "",
+    score: ""
   },
-  skills: ["Java", "SQL", "HTML", "CSS", "Javascript", "DSA", "Python"],
-  projects: [
-    {
-      title: "E-Commerce Microservices Backend",
-      tech: ["Java", "SQL", "DSA"],
-      descriptionPoints: [
-        "Architected checkout and cart microservices serving 10,000+ daily requests.",
-        "Optimized complex SQL join queries, reducing response times by 32% with index tuning.",
-        "Created custom data collection pipelines to parse and validate batch order reports."
-      ]
-    },
-    {
-      title: "Career Tracker Single Page Application",
-      tech: ["HTML", "CSS", "Javascript"],
-      descriptionPoints: [
-        "Built a responsive career pipeline dashboard to manage application logs.",
-        "Created an interactive tracker storing user updates inside local storage.",
-        "Styled interfaces utilizing modern glassmorphic details and custom hover transitions."
-      ]
-    }
-  ],
-  experience: [
-    {
-      role: "Software Engineering Intern",
-      company: "InnovateTech Solutions",
-      duration: "Jan 2026 - May 2026",
-      points: [
-        "Collaborated with senior engineers to implement web backend APIs using Java.",
-        "Wrote automated unit test suites covering 84% of database CRUD handlers.",
-        "Optimized query scripts using standard SQL optimizations and relational integrity checks."
-      ]
-    }
-  ]
+  skills: [],
+  projects: [],
+  experience: []
 };
 
-// Initial applications list (Kanban trackers)
-const INITIAL_APPLICATIONS = [
-  { id: 1, company: "TCS", role: "Software Engineer", status: "Applied", date: "27 Jun", salary: "₹3.6 - ₹4.5 LPA", link: "tcs.com/careers/job/SE-NINJA-0417" },
-  { id: 2, company: "Infosys", role: "Systems Engineer", status: "Interview", date: "24 Jun", salary: "₹4.0 LPA", link: "careers.infosys.com/job/sys-eng" },
-  { id: 3, company: "Wipro", role: "Project Engineer", status: "Applied", date: "22 Jun", salary: "₹4.0 - ₹4.5 LPA", link: "careers.wipro.com/job/PE-9921" },
-  { id: 4, company: "Accenture", role: "Associate Analyst", status: "Rejected", date: "18 Jun", salary: "₹4.6 LPA", link: "accenture.com/careers/associate" }
-];
+const INITIAL_APPLICATIONS = [];
 
 export default function App() {
   // Screen routing
@@ -138,7 +101,7 @@ export default function App() {
       return DEFAULT_PROFILE;
     }
   });
-  const [jobs, setJobs] = useState(MOCK_JOBS);
+  const [jobs, setJobs] = useState([]);
   const [applications, setApplications] = useState(() => {
     try {
       const saved = localStorage.getItem("jobsaathi_apps");
@@ -162,10 +125,7 @@ export default function App() {
   const [hasScannedOnce, setHasScannedOnce] = useState(false);
   
   // Notifications State
-  const [notifications, setNotifications] = useState([
-    { id: 101, title: "TCS Software Engineer Match", body: "TCS Ninja application matching your profile (88% score). Resume is ready.", time: "23m ago", read: false },
-    { id: 102, title: "Wipro Elite NLTH Open", body: "Wipro Project Engineer matches 91% of your profile. Tap to generate details.", time: "3h ago", read: true }
-  ]);
+  const [notifications, setNotifications] = useState([]);
   const [activePush, setActivePush] = useState(null); // Floating Push Notification
   const [showNotificationsList, setShowNotificationsList] = useState(false);
   
@@ -196,9 +156,9 @@ export default function App() {
   const [savedJobIds, setSavedJobIds] = useState(() => {
     try {
       const saved = localStorage.getItem("jobsaathi_saved");
-      return saved ? JSON.parse(saved) : [1];
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return [1];
+      return [];
     }
   });
   const [compareJobIds, setCompareJobIds] = useState([]);
@@ -347,7 +307,7 @@ export default function App() {
   
   // Saathi AI state
   const [chatMessages, setChatMessages] = useState([
-    { id: 1, sender: "ai", text: "Namaste Rohan! Main aapka JobSaathi AI hoon. Maine aaj 2 naye software engineer positions scan kiye hain. Kya unke liye tailored resume ready karoon?" }
+    { id: 1, sender: "ai", text: "Namaste! Main aapka JobSaathi AI hoon. Apni skills add karein ya live career portals sync karke jobs explore karein." }
   ]);
   const [chatInput, setChatInput] = useState("");
 
@@ -372,9 +332,9 @@ export default function App() {
   }).sort((a, b) => b.matchScore - a.matchScore);
 
   // Compute average match score across jobs
-  const averageMatchScore = Math.round(
-    computedJobs.reduce((acc, job) => acc + job.matchScore, 0) / computedJobs.length
-  );
+  const averageMatchScore = computedJobs.length > 0
+    ? Math.round(computedJobs.reduce((acc, job) => acc + job.matchScore, 0) / computedJobs.length)
+    : 0;
 
   // Dynamically compute top missing skills & projected match rate for AI Insight
   const missingSkillCounts = {};
@@ -407,83 +367,41 @@ export default function App() {
     }
   }, [activePush]);
 
-  // Handle Scanning Simulation
-  const triggerScan = () => {
+  // Live ATS Job Sync (Greenhouse API -> Neon Postgres)
+  const triggerScan = async () => {
     setIsScanning(true);
-    setScanProgress(0);
-    const companies = ["TCS", "Wipro", "Amazon", "Deloitte", "Accenture", "Infosys", "Capgemini", "Cognizant"];
-    let idx = 0;
-    
-    const interval = setInterval(() => {
-      setScanProgress(prev => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          setIsScanning(false);
-          setHasScannedOnce(true);
-          
-          // Add a new job to list to show dynamic scanner found something!
-          const newCognizantJob = {
-            id: jobs.length + 1,
-            company: "Cognizant",
-            initial: "C",
-            accent: "#0F766E",
-            role: "Cloud Engineer — Associate",
-            location: "Bangalore / Noida",
-            postedAgo: "Just now",
-            salary: "₹4.5 - ₹5.2 LPA",
-            experience: "Fresher (0-1 yrs)",
-            careerUrl: "careers.cognizant.com/job/CE-5510",
-            tags: [
-              { label: "SCANNER FOUND", bg: "#E6F4F1", color: "#0F766E" },
-              { label: "RESUME READY", bg: "#EFF6FF", color: "#1E40AF" }
-            ],
-            jd: {
-              about: "Cognizant is hiring Cloud Engineers to join the Cloud Infrastructure services division. You will work on AWS deployment scripts and environment setups.",
-              skills: ["AWS", "SQL", "Python", "Javascript", "HTML", "React"],
-              responsibilities: [
-                "Deploy serverless instances on AWS systems and coordinate access groups.",
-                "Implement frontend dashboards tracking cloud system metrics using React.",
-                "Optimize queries and index storage on MySQL relational backends."
-              ],
-              eligibility: "B.Tech (CS/IT) or MCA with graduating batches 2025/2026. Strong knowledge of cloud infrastructure."
-            }
-          };
-
-          // Check if Cognizant is already added
-          if (!jobs.some(j => j.company === "Cognizant")) {
-            setJobs([newCognizantJob, ...jobs]);
-            
-            // Trigger floating Push Notification
-            const newScore = calculateMatchScore(profile.skills, newCognizantJob.jd.skills);
-            const newNotif = {
-              id: Date.now(),
-              title: "Cognizant Cloud Engineer Match",
-              body: `Scanner found Cloud Engineer role at Cognizant. Match score is ${newScore}%. Tailored resume is ready.`,
-              time: "Just now",
-              read: false,
-              jobObj: newCognizantJob
-            };
-            setNotifications(prevNotifs => [newNotif, ...prevNotifs]);
-            setActivePush(newNotif);
-          } else {
-            // Already there, just show scanner alert
-            const alertNotif = {
-              id: Date.now(),
-              title: "Scan Completed",
-              body: "Careers pages scanned. TCS, Wipro, and Amazon are up to date. No new postings found.",
-              time: "Just now",
-              read: false
-            };
-            setNotifications(prevNotifs => [alertNotif, ...prevNotifs]);
-            setActivePush(alertNotif);
-          }
-          return 100;
-        }
-        idx = (idx + 1) % companies.length;
-        setScanCompany(companies[idx]);
-        return prev + 10;
-      });
-    }, 250);
+    setScanProgress(25);
+    setScanCompany("Greenhouse ATS");
+    try {
+      const syncRes = await api.syncAtsJobs("stripe", "Stripe");
+      setScanProgress(75);
+      const jobsRes = await api.getJobs();
+      if (Array.isArray(jobsRes?.jobs)) {
+        setJobs(jobsRes.jobs.map(j => ({ ...j, postedAgo: j.postedDate || "Live" })));
+      }
+      setScanProgress(100);
+      setHasScannedOnce(true);
+      const alertNotif = {
+        id: Date.now(),
+        title: "Live ATS Sync Complete",
+        body: `Synced ${syncRes.jobsSynced || 0} live job postings into Neon PostgreSQL.`,
+        time: "Just now",
+        read: false
+      };
+      setNotifications(prevNotifs => [alertNotif, ...prevNotifs]);
+      setActivePush(alertNotif);
+    } catch (err) {
+      const alertNotif = {
+        id: Date.now(),
+        title: "ATS Sync Notice",
+        body: err.message || "Could not reach backend ATS sync endpoint.",
+        time: "Just now",
+        read: false
+      };
+      setActivePush(alertNotif);
+    } finally {
+      setIsScanning(false);
+    }
   };
 
   // Profile Skills Manager (persists to Neon when logged in)
@@ -1315,6 +1233,36 @@ export default function App() {
                       );
                     })}
                 </div>
+
+                {computedJobs.length === 0 ? (
+                  <div style={{ background: "#FFFFFF", border: "1px solid var(--border-color)", borderRadius: 16, padding: 24, textAlign: "center" }}>
+                    <p style={{ fontSize: 13.5, fontWeight: 700, color: "var(--text-main)", margin: "0 0 6px" }}>
+                      No live job listings synced yet
+                    </p>
+                    <p style={{ fontSize: 11.5, color: "var(--text-faint)", margin: "0 0 14px" }}>
+                      Sync live openings from ATS career feeds or explore Official Company Careers.
+                    </p>
+                    <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        onClick={triggerScan}
+                        disabled={isScanning}
+                        className="action-btn"
+                        style={{ background: "var(--primary)", color: "#FFFFFF", border: "none", borderRadius: 999, padding: "8px 16px", fontSize: 12, fontWeight: 700 }}
+                      >
+                        {isScanning ? "Syncing..." : "Sync Live ATS Jobs"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHomeSubTab("Companies")}
+                        className="action-btn"
+                        style={{ background: "var(--primary-light)", color: "var(--primary)", border: "none", borderRadius: 999, padding: "8px 16px", fontSize: 12, fontWeight: 700 }}
+                      >
+                        Official Company Portals →
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
 
                 {computedJobs.length > 4 && (
                   <div style={{ display: "flex", justifyContent: "center", marginTop: 14 }}>
@@ -2340,9 +2288,30 @@ export default function App() {
                 
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {[
-                    { label: "Education & Academy Details", desc: "B.Tech Computer Science (RVCE) · 8.45 CGPA", icon: GraduationCap, color: "var(--blue)" },
-                    { label: "Academic Mini-Projects (2)", desc: "Microservices backend, local storage career tracker", icon: Briefcase, color: "var(--primary)" },
-                    { label: "Internship & Workspace Experience", desc: "Software Engineer Intern at InnovateTech Solutions", icon: Building2, color: "var(--green)" }
+                    {
+                      label: "Education & Academy Details",
+                      desc: profile.education?.degree
+                        ? `${profile.education.degree}${profile.education.school ? ` (${profile.education.school})` : ""}${profile.education.score ? ` · ${profile.education.score}` : ""}`
+                        : "Not added yet — click Settings to add",
+                      icon: GraduationCap,
+                      color: "var(--blue)"
+                    },
+                    {
+                      label: `Academic Mini-Projects (${profile.projects?.length || 0})`,
+                      desc: profile.projects?.length
+                        ? profile.projects.map(p => p.title).join(", ")
+                        : "No projects added yet",
+                      icon: Briefcase,
+                      color: "var(--primary)"
+                    },
+                    {
+                      label: `Internship & Workspace Experience (${profile.experience?.length || 0})`,
+                      desc: profile.experience?.length
+                        ? profile.experience.map(e => `${e.role} at ${e.company}`).join(", ")
+                        : "No experience added yet",
+                      icon: Building2,
+                      color: "var(--green)"
+                    }
                   ].map((sec, idx) => (
                     <div key={idx} style={{ background: "white", padding: 14, borderRadius: 14, boxShadow: "var(--shadow-sm)", display: "flex", alignItems: "center", gap: 12 }}>
                       <div style={{ width: 34, height: 34, borderRadius: 10, background: "var(--border-color)", display: "flex", alignItems: "center", justifyContents: "center", flexShrink: 0 }}>
