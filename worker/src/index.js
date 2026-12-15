@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { neon } from "@neondatabase/serverless";
 import { WorkerMailer } from "worker-mailer";
+import { runJobSync } from "./sync.js";
 
 const app = new Hono();
 
@@ -484,66 +485,374 @@ app.post("/api/saved-jobs/:jobId", async (c) => {
 });
 
 // ---------------------------------------------------------
-// 4. Jobs & Live Greenhouse ATS Sync
+// 4. Production Live Jobs, Search, Stats, User & Admin APIs
 // ---------------------------------------------------------
-app.get("/api/jobs", async (c) => {
+const JOB_SELECT_SQL = `
+  id, company, initial, accent, role, location, category, job_type AS "jobType",
+  requisition_id AS "requisitionId", posted_date AS "postedDate", expiry_date AS "expiryDate",
+  salary, salary_min AS "salaryMin", salary_max AS "salaryMax", salary_currency AS "salaryCurrency",
+  experience, qualifications, work_mode AS "workMode", industry, city, state, country,
+  career_url AS "careerUrl", source_url AS "sourceUrl", source_provider AS "sourceProvider",
+  source_type AS "sourceType", company_logo AS "companyLogo",
+  verification_status AS "verificationStatus", application_deadline AS "applicationDeadline",
+  last_synced_at AS "lastSyncedAt", tags, jd, created_at AS "createdAt"
+`;
+
+app.get("/api/jobs/stats", async (c) => {
   try {
     const sql = getSql(c.env);
-    const rows = await sql`
-      SELECT id, company, initial, accent, role, location, category, job_type AS "jobType",
-             requisition_id AS "requisitionId", posted_date AS "postedDate", expiry_date AS "expiryDate",
-             salary, experience, career_url AS "careerUrl", tags, jd, source_type AS "sourceType"
+    const [counts] = await sql`
+      SELECT
+        COUNT(*) FILTER (WHERE is_active = TRUE)::int AS total_active,
+        COUNT(DISTINCT company) FILTER (WHERE is_active = TRUE)::int AS hiring_companies,
+        COUNT(*) FILTER (WHERE is_active = TRUE AND (experience ILIKE '%fresher%' OR experience ILIKE '%0%'))::int AS fresher_jobs,
+        COUNT(*) FILTER (WHERE is_active = TRUE AND (work_mode ILIKE '%remote%' OR location ILIKE '%remote%'))::int AS remote_jobs,
+        COUNT(*) FILTER (WHERE is_active = TRUE AND (job_type ILIKE '%intern%' OR role ILIKE '%intern%'))::int AS internships,
+        COUNT(*) FILTER (WHERE is_active = TRUE AND created_at >= NOW() - INTERVAL '24 hours')::int AS added_today,
+        COUNT(*) FILTER (WHERE is_active = TRUE AND verification_status IN ('official_verified', 'source_verified'))::int AS verified_jobs
       FROM jobs
-      WHERE is_active = TRUE
-      ORDER BY id DESC
-      LIMIT 100
     `;
+    const [lastSync] = await sql`
+      SELECT finished_at, status FROM job_sync_logs ORDER BY id DESC LIMIT 1
+    `;
+    return c.json({
+      totalActiveJobs: counts?.total_active || 0,
+      hiringCompanies: counts?.hiring_companies || 0,
+      fresherJobs: counts?.fresher_jobs || 0,
+      remoteJobs: counts?.remote_jobs || 0,
+      internships: counts?.internships || 0,
+      addedToday: counts?.added_today || 0,
+      verifiedJobs: counts?.verified_jobs || 0,
+      lastSyncedAt: lastSync?.finished_at || null,
+      lastSyncStatus: lastSync?.status || "idle"
+    });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get("/api/jobs/latest", async (c) => {
+  try {
+    const sql = getSql(c.env);
+    const limit = Math.min(50, Number(c.req.query("limit") || 12));
+    const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY created_at DESC, id DESC LIMIT $1`, [limit]);
     return c.json({ jobs: rows });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
 });
 
-app.post("/api/ats/sync", async (c) => {
+app.get("/api/jobs/trending", async (c) => {
   try {
-    const { board = "stripe", companyName = "Stripe" } = await c.req.json().catch(() => ({}));
-    const feedUrl = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs`;
-    const res = await fetch(feedUrl, { headers: { Accept: "application/json" } });
-    if (!res.ok) {
-      return c.json({ error: `ATS feed returned ${res.status}` }, 502);
-    }
-    const data = await res.json();
-    const incoming = (data.jobs || []).slice(0, 5);
     const sql = getSql(c.env);
-    let syncedCount = 0;
-
-    for (const item of incoming) {
-      const reqId = `GH-${board.toUpperCase()}-${item.id}`;
-      const loc = item.location?.name || "Remote / Global";
-      const jdPayload = JSON.stringify({
-        about: `Live opening synced from ${companyName} Greenhouse board.`,
-        skills: ["Javascript", "SQL", "Python", "System Design"],
-        responsibilities: ["Collaborate with engineering teams on production systems."],
-        eligibility: "See official posting for complete eligibility."
-      });
-      const tagsPayload = JSON.stringify([{ label: "ATS LIVE SYNC", bg: "#E6F7F6", color: "#00A5AB" }]);
-      await sql`
-        INSERT INTO jobs (company, initial, accent, role, location, category, job_type, requisition_id, posted_date, expiry_date, salary, experience, career_url, tags, jd, source_type)
-        VALUES (${companyName}, ${companyName.slice(0, 2).toUpperCase()}, '#00A5AB', ${item.title}, ${loc}, 'IT & Software Development', 'Full Time', ${reqId}, 'Synced Today', 'Open', 'Employer Listed', '0-3 yrs', ${item.absolute_url}, ${tagsPayload}::jsonb, ${jdPayload}::jsonb, 'greenhouse_api')
-        ON CONFLICT (requisition_id) DO NOTHING
-      `;
-      syncedCount++;
-    }
-
-    await sql`
-      INSERT INTO ats_sync_logs (source_name, portal_url, jobs_synced, status)
-      VALUES (${`Greenhouse:${board}`}, ${feedUrl}, ${syncedCount}, 'success')
-    `;
-
-    return c.json({ ok: true, source: feedUrl, jobsSynced: syncedCount });
+    const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY (verification_status = 'official_verified') DESC, id DESC LIMIT 12`);
+    return c.json({ jobs: rows });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
+});
+
+app.get("/api/jobs/recommended", async (c) => {
+  try {
+    const sql = getSql(c.env);
+    const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY id DESC LIMIT 20`);
+    return c.json({ jobs: rows });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get("/api/jobs/companies", async (c) => {
+  try {
+    const sql = getSql(c.env);
+    const rows = await sql`
+      SELECT company AS name, MAX(company_logo) AS logo, COUNT(*)::int AS open_roles,
+             BOOL_OR(verification_status = 'official_verified') AS official_verified
+      FROM jobs WHERE is_active = TRUE
+      GROUP BY company ORDER BY open_roles DESC LIMIT 30
+    `;
+    return c.json({ companies: rows });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get("/api/jobs/categories", async (c) => {
+  try {
+    const sql = getSql(c.env);
+    const rows = await sql`
+      SELECT category AS name, COUNT(*)::int AS count
+      FROM jobs WHERE is_active = TRUE
+      GROUP BY category ORDER BY count DESC
+    `;
+    return c.json({ categories: rows });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get("/api/jobs/locations", async (c) => {
+  try {
+    const sql = getSql(c.env);
+    const rows = await sql`
+      SELECT location AS name, COUNT(*)::int AS count
+      FROM jobs WHERE is_active = TRUE
+      GROUP BY location ORDER BY count DESC LIMIT 25
+    `;
+    return c.json({ locations: rows });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get("/api/jobs/search", async (c) => {
+  try {
+    const sql = getSql(c.env);
+    const q = (c.req.query("q") || "").trim();
+    const category = (c.req.query("category") || "").trim();
+    const workMode = (c.req.query("workMode") || "").trim();
+    const jobType = (c.req.query("jobType") || "").trim();
+    const experience = (c.req.query("experience") || "").trim();
+    const verifiedOnly = c.req.query("verified") === "true";
+    const sort = c.req.query("sort") || "latest";
+    const page = Math.max(1, Number(c.req.query("page") || 1));
+    const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") || 12)));
+    const offset = (page - 1) * limit;
+
+    const conditions = ["is_active = TRUE"];
+    const params = [];
+
+    if (q) {
+      params.push(`%${q}%`);
+      const p = `$${params.length}`;
+      conditions.push(`(role ILIKE ${p} OR company ILIKE ${p} OR location ILIKE ${p} OR jd::text ILIKE ${p})`);
+    }
+    if (category && category !== "All Categories") {
+      params.push(category);
+      conditions.push(`category = $${params.length}`);
+    }
+    if (workMode && workMode !== "All") {
+      params.push(`%${workMode}%`);
+      conditions.push(`(work_mode ILIKE $${params.length} OR location ILIKE $${params.length})`);
+    }
+    if (jobType && jobType !== "All") {
+      params.push(`%${jobType}%`);
+      conditions.push(`job_type ILIKE $${params.length}`);
+    }
+    if (experience === "Fresher") {
+      conditions.push(`(experience ILIKE '%fresher%' OR experience ILIKE '%0%')`);
+    } else if (experience === "Experienced") {
+      conditions.push(`(experience NOT ILIKE '%fresher%' AND experience NOT ILIKE '0%')`);
+    }
+    if (verifiedOnly) {
+      conditions.push(`verification_status = 'official_verified'`);
+    }
+
+    const whereClause = conditions.join(" AND ");
+    let orderBy = "created_at DESC, id DESC";
+    if (sort === "salary_desc") orderBy = "COALESCE(salary_max, salary_min, 0) DESC, id DESC";
+    else if (sort === "salary_asc") orderBy = "COALESCE(salary_min, salary_max, 999999999) ASC, id DESC";
+    else if (sort === "updated") orderBy = "updated_at DESC, id DESC";
+
+    const countRows = await sql.unsafe(`SELECT COUNT(*)::int AS total FROM jobs WHERE ${whereClause}`, params);
+    const total = countRows[0]?.total || 0;
+
+    params.push(limit, offset);
+    const rows = await sql.unsafe(
+      `SELECT ${JOB_SELECT_SQL} FROM jobs WHERE ${whereClause} ORDER BY ${orderBy} LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params
+    );
+
+    return c.json({ jobs: rows, total, page, limit, hasMore: offset + rows.length < total });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get("/api/jobs", async (c) => {
+  try {
+    const sql = getSql(c.env);
+    const limit = Math.min(100, Number(c.req.query("limit") || 40));
+    const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY created_at DESC, id DESC LIMIT $1`, [limit]);
+    return c.json({ jobs: rows });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get("/api/jobs/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!id) return c.json({ error: "Invalid job id" }, 400);
+  const sql = getSql(c.env);
+  const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE id = $1 LIMIT 1`, [id]);
+  return rows.length ? c.json({ job: rows[0] }) : c.json({ error: "Job not found" }, 404);
+});
+
+app.get("/api/jobs/:id/similar", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!id) return c.json({ jobs: [] });
+  const sql = getSql(c.env);
+  const [target] = await sql`SELECT category FROM jobs WHERE id = ${id} LIMIT 1`;
+  const cat = target?.category || "IT & Software Development";
+  const rows = await sql.unsafe(
+    `SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE AND id <> $1 AND category = $2 ORDER BY id DESC LIMIT 4`,
+    [id, cat]
+  );
+  return c.json({ jobs: rows });
+});
+
+app.post("/api/jobs/:id/apply", async (c) => {
+  const authUser = await getAuthUser(c);
+  const id = Number(c.req.param("id"));
+  const sql = getSql(c.env);
+  const [job] = await sql`SELECT id, company, role, salary, career_url FROM jobs WHERE id = ${id} LIMIT 1`;
+  if (!job) return c.json({ error: "Job not found" }, 404);
+  if (authUser) {
+    await sql`
+      INSERT INTO applications (user_id, company, role, status, salary, link, applied_date)
+      VALUES (${authUser.sub}, ${job.company}, ${job.role}, 'Clicked External Apply', ${job.salary}, ${job.career_url}, 'Today')
+    `;
+  }
+  return c.json({ ok: true, redirectUrl: job.career_url });
+});
+
+app.post("/api/jobs/:id/report", async (c) => {
+  const authUser = await getAuthUser(c);
+  const id = Number(c.req.param("id"));
+  const { reason = "Suspicious or expired", details = "" } = await c.req.json().catch(() => ({}));
+  const sql = getSql(c.env);
+  await sql`
+    INSERT INTO reported_jobs (job_id, user_id, reason, details)
+    VALUES (${id}, ${authUser?.sub || null}, ${reason}, ${details})
+  `;
+  return c.json({ ok: true, message: "Thank you. Job report recorded for review." }, 201);
+});
+
+app.get("/api/user/saved-jobs", async (c) => {
+  const authUser = await getAuthUser(c);
+  if (!authUser) return c.json({ error: "Unauthorized" }, 401);
+  const sql = getSql(c.env);
+  const rows = await sql`
+    SELECT j.id, j.company, j.role, j.location, j.salary, j.career_url AS "careerUrl"
+    FROM saved_jobs s JOIN jobs j ON j.id = s.job_id
+    WHERE s.user_id = ${authUser.sub} ORDER BY s.created_at DESC
+  `;
+  return c.json({ savedJobs: rows });
+});
+
+app.post("/api/user/saved-jobs", async (c) => {
+  const authUser = await getAuthUser(c);
+  if (!authUser) return c.json({ error: "Unauthorized" }, 401);
+  const { jobId } = await c.req.json();
+  const sql = getSql(c.env);
+  await sql`INSERT INTO saved_jobs (user_id, job_id) VALUES (${authUser.sub}, ${Number(jobId)}) ON CONFLICT DO NOTHING`;
+  return c.json({ saved: true });
+});
+
+app.delete("/api/user/saved-jobs/:id", async (c) => {
+  const authUser = await getAuthUser(c);
+  if (!authUser) return c.json({ error: "Unauthorized" }, 401);
+  const jobId = Number(c.req.param("id"));
+  const sql = getSql(c.env);
+  await sql`DELETE FROM saved_jobs WHERE user_id = ${authUser.sub} AND job_id = ${jobId}`;
+  return c.json({ saved: false });
+});
+
+app.post("/api/user/job-alerts", async (c) => {
+  const authUser = await getAuthUser(c);
+  const { email, keywords = "", location = "" } = await c.req.json();
+  if (!email) return c.json({ error: "Email is required." }, 400);
+  const sql = getSql(c.env);
+  await sql`
+    INSERT INTO job_alerts (user_id, email, keywords, location)
+    VALUES (${authUser?.sub || null}, ${email.trim().toLowerCase()}, ${keywords}, ${location})
+  `;
+  return c.json({ ok: true, message: "Job alert subscription saved." }, 201);
+});
+
+// Admin & Sync Endpoints
+app.get("/api/admin/jobs", async (c) => {
+  const sql = getSql(c.env);
+  const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL}, is_active AS "isActive" FROM jobs ORDER BY id DESC LIMIT 100`);
+  return c.json({ jobs: rows });
+});
+
+app.post("/api/admin/jobs", async (c) => {
+  const b = await c.req.json();
+  const sql = getSql(c.env);
+  const reqId = b.requisitionId || `ADM-${Date.now()}`;
+  const [job] = await sql`
+    INSERT INTO jobs (company, initial, accent, role, location, category, job_type, requisition_id, posted_date, expiry_date, salary, experience, career_url, tags, jd, source_type, source_provider, verification_status)
+    VALUES (${b.company}, ${b.company.slice(0, 2).toUpperCase()}, '#00A5AB', ${b.role}, ${b.location || "India"}, ${b.category || "IT & Software Development"}, ${b.jobType || "Full Time"}, ${reqId}, 'Today', ${b.expiryDate || "Open"}, ${b.salary || "Not disclosed"}, ${b.experience || "Fresher"}, ${b.careerUrl}, '[]'::jsonb, ${JSON.stringify(b.jd || { about: b.description || "", skills: b.skills || [] })}::jsonb, 'admin', 'admin', 'official_verified')
+    RETURNING id, company, role, requisition_id AS "requisitionId"
+  `;
+  return c.json({ job }, 201);
+});
+
+app.put("/api/admin/jobs/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  const b = await c.req.json();
+  const sql = getSql(c.env);
+  const [job] = await sql`
+    UPDATE jobs SET
+      role = COALESCE(${b.role ?? null}, role),
+      location = COALESCE(${b.location ?? null}, location),
+      salary = COALESCE(${b.salary ?? null}, salary),
+      is_active = COALESCE(${b.isActive ?? null}, is_active),
+      updated_at = NOW()
+    WHERE id = ${id}
+    RETURNING id, company, role, is_active AS "isActive"
+  `;
+  return job ? c.json({ job }) : c.json({ error: "Not found" }, 404);
+});
+
+app.delete("/api/admin/jobs/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  const sql = getSql(c.env);
+  await sql`UPDATE jobs SET is_active = FALSE, updated_at = NOW() WHERE id = ${id}`;
+  return c.json({ ok: true });
+});
+
+app.post("/api/admin/jobs/sync", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const sql = getSql(c.env);
+    const out = await runJobSync(sql, c.env, body.provider || null);
+    return c.json(out);
+  } catch (err) {
+    return c.json({ ok: false, error: err.message }, 500);
+  }
+});
+
+app.post("/api/ats/sync", async (c) => {
+  try {
+    const sql = getSql(c.env);
+    const out = await runJobSync(sql, c.env, null);
+    const totalInserted = (out.results || []).reduce((s, r) => s + (r.inserted || 0) + (r.updated || 0), 0);
+    return c.json({ ok: out.ok, jobsSynced: totalInserted, results: out.results || [] });
+  } catch (err) {
+    return c.json({ ok: false, error: err.message }, 500);
+  }
+});
+
+app.get("/api/admin/jobs/sync-logs", async (c) => {
+  const sql = getSql(c.env);
+  const logs = await sql`SELECT * FROM job_sync_logs ORDER BY id DESC LIMIT 30`;
+  return c.json({ logs });
+});
+
+app.get("/api/admin/job-sources", async (c) => {
+  const sql = getSql(c.env);
+  const sources = await sql`SELECT * FROM job_sources ORDER BY id ASC`;
+  return c.json({ sources });
+});
+
+app.put("/api/admin/job-sources/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  const { enabled } = await c.req.json();
+  const sql = getSql(c.env);
+  const [source] = await sql`UPDATE job_sources SET enabled = ${Boolean(enabled)} WHERE id = ${id} RETURNING *`;
+  return source ? c.json({ source }) : c.json({ error: "Not found" }, 404);
 });
 
 // ---------------------------------------------------------
@@ -768,4 +1077,10 @@ app.all("*", (c) => {
   return c.text("JobSaathi API Worker Running", 200);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  async scheduled(_event, env, ctx) {
+    const sql = getSql(env);
+    ctx.waitUntil(runJobSync(sql, env, null));
+  }
+};

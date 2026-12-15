@@ -45,9 +45,24 @@ export const api = {
   getProfile: () => request("/api/profile"),
   updateProfile: (payload) => request("/api/profile", { method: "PUT", body: JSON.stringify(payload) }),
   getJobs: () => request("/api/jobs"),
+  getJobStats: () => request("/api/jobs/stats"),
+  searchJobs: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+    });
+    return request(`/api/jobs/search?${qs.toString()}`);
+  },
+  getJobDetails: (id) => request(`/api/jobs/${id}`),
+  getSimilarJobs: (id) => request(`/api/jobs/${id}/similar`),
+  applyJob: (id) => request(`/api/jobs/${id}/apply`, { method: "POST" }),
+  reportJob: (id, reason, details = "") =>
+    request(`/api/jobs/${id}/report`, { method: "POST", body: JSON.stringify({ reason, details }) }),
+  createJobAlert: (payload) => request("/api/user/job-alerts", { method: "POST", body: JSON.stringify(payload) }),
   toggleSavedJob: (jobId) => request(`/api/saved-jobs/${jobId}`, { method: "POST" }),
-  syncAtsJobs: (board = "stripe", companyName = "Stripe") =>
-    request("/api/ats/sync", { method: "POST", body: JSON.stringify({ board, companyName }) }),
+  syncAtsJobs: () => request("/api/admin/jobs/sync", { method: "POST", body: JSON.stringify({}) }),
+  getSyncLogs: () => request("/api/admin/jobs/sync-logs"),
+  getJobSources: () => request("/api/admin/job-sources"),
   getApplications: () => request("/api/applications"),
   createApplication: (payload) => request("/api/applications", { method: "POST", body: JSON.stringify(payload) }),
   updateApplicationStatus: (id, status) =>

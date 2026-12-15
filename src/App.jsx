@@ -46,7 +46,8 @@ import {
   Eye,
   EyeOff,
   Phone,
-  Code2
+  Code2,
+  Share2
 } from "lucide-react";
 
 import { SUGGESTED_COURSES } from "./data/courses";
@@ -54,6 +55,7 @@ import { MOCK_TESTS } from "./data/mockTests";
 import { JOB_CATEGORIES } from "./data/officialCompanies";
 import OfficialCareersView from "./components/OfficialCareersView";
 import CompareJobsModal from "./components/CompareJobsModal";
+import JobDetailsModal from "./components/JobDetailsModal";
 import MockInterviewModal from "./components/MockInterviewModal";
 import PrepareRoleModal from "./components/PrepareRoleModal";
 import CodingChallengeModal from "./components/CodingChallengeModal";
@@ -169,6 +171,13 @@ export default function App() {
   const [showCodingModal, setShowCodingModal] = useState(false);
   const [showPracticeStudio, setShowPracticeStudio] = useState(false);
   const [showAllJobs, setShowAllJobs] = useState(false);
+  const [jobStats, setJobStats] = useState(null);
+  const [jobsLoading, setJobsLoading] = useState(true);
+  const [jobsError, setJobsError] = useState("");
+  const [detailsJob, setDetailsJob] = useState(null);
+  const [workModeFilter, setWorkModeFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("latest");
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [resumeUploading, setResumeUploading] = useState(false);
   const [resumeStatusMsg, setResumeStatusMsg] = useState("");
 
@@ -219,16 +228,56 @@ export default function App() {
     agree: true
   });
 
-  useEffect(() => {
-    api.getJobs()
-      .then((res) => {
-        if (Array.isArray(res?.jobs) && res.jobs.length > 0) {
-          setJobs(res.jobs.map(j => ({ ...j, postedAgo: j.postedDate || "Live" })));
+  const fetchLiveJobs = async () => {
+    setJobsLoading(true);
+    setJobsError("");
+    try {
+      const effectiveType =
+        homeSubTab === "Internships"
+          ? "Internship"
+          : jobTypeFilter === "Part Time"
+          ? "Internship"
+          : jobTypeFilter === "All" || jobTypeFilter === "Remote" || jobTypeFilter === "Fresher"
+          ? ""
+          : jobTypeFilter;
+      const effectiveWorkMode =
+        workModeFilter !== "All"
+          ? workModeFilter
+          : jobTypeFilter === "Remote"
+          ? "Remote"
+          : "";
+      const res = await api.searchJobs({
+        q: homeSearch.trim(),
+        category: categoryFilter === "All Categories" ? "" : categoryFilter,
+        workMode: effectiveWorkMode,
+        jobType: effectiveType,
+        experience: jobTypeFilter === "Fresher" ? "Fresher" : "",
+        verified: verifiedOnly ? "true" : "",
+        sort: sortBy,
+        limit: 40
+      });
+      if (Array.isArray(res?.jobs)) {
+        setJobs(res.jobs.map(j => ({ ...j, postedAgo: j.postedDate || "Live" })));
+      }
+    } catch (err) {
+      setJobsError(err.message || "Could not load live jobs.");
+    } finally {
+      setJobsLoading(false);
+    }
+  };
+
+  const fetchJobStats = () => {
+    api.getJobStats()
+      .then((s) => {
+        if (s && typeof s.totalActiveJobs === "number") {
+          setJobStats(s);
         }
       })
-      .catch(() => {
-        // Keep bundled curated jobs when running purely static
-      });
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    fetchJobStats();
 
     const token = getAuthToken();
     if (!token) return;
@@ -253,6 +302,14 @@ export default function App() {
         // Keep cached localStorage profile if worker is unreachable
       });
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchLiveJobs();
+    }, homeSearch.trim() ? 250 : 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeSearch, categoryFilter, jobTypeFilter, workModeFilter, sortBy, verifiedOnly, homeSubTab]);
 
   // Auto-detect live location on first visit if user hasn't manually set one
   const detectLiveCityState = async () => {
@@ -367,24 +424,25 @@ export default function App() {
     }
   }, [activePush]);
 
-  // Live ATS Job Sync (Greenhouse API -> Neon Postgres)
+  // Live Multi-Provider Job Sync -> Neon Postgres
   const triggerScan = async () => {
     setIsScanning(true);
     setScanProgress(25);
-    setScanCompany("Greenhouse ATS");
+    setScanCompany("All Live Providers");
     try {
-      const syncRes = await api.syncAtsJobs("stripe", "Stripe");
+      const syncRes = await api.syncAtsJobs();
       setScanProgress(75);
-      const jobsRes = await api.getJobs();
-      if (Array.isArray(jobsRes?.jobs)) {
-        setJobs(jobsRes.jobs.map(j => ({ ...j, postedAgo: j.postedDate || "Live" })));
-      }
+      await fetchLiveJobs();
+      fetchJobStats();
       setScanProgress(100);
       setHasScannedOnce(true);
+      const totalSynced = Array.isArray(syncRes?.results)
+        ? syncRes.results.reduce((acc, r) => acc + (r.jobsUpserted || 0), 0)
+        : (syncRes?.jobsSynced || 0);
       const alertNotif = {
         id: Date.now(),
-        title: "Live ATS Sync Complete",
-        body: `Synced ${syncRes.jobsSynced || 0} live job postings into Neon PostgreSQL.`,
+        title: "Live Job Sync Complete",
+        body: `Synchronized ${totalSynced} live job postings into Neon PostgreSQL.`,
         time: "Just now",
         read: false
       };
@@ -393,8 +451,8 @@ export default function App() {
     } catch (err) {
       const alertNotif = {
         id: Date.now(),
-        title: "ATS Sync Notice",
-        body: err.message || "Could not reach backend ATS sync endpoint.",
+        title: "Job Sync Notice",
+        body: err.message || "Could not reach backend job sync endpoint.",
         time: "Just now",
         read: false
       };
@@ -1064,8 +1122,27 @@ export default function App() {
                   </button>
                 </div>
 
+                {/* Database-Driven Live Job Stats Strip */}
+                {jobStats && (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(105px, 1fr))", gap: 8, marginBottom: 12 }}>
+                    {[
+                      { label: "Active Jobs", val: jobStats.totalActiveJobs },
+                      { label: "Companies", val: jobStats.hiringCompanies },
+                      { label: "Remote", val: jobStats.remoteJobs },
+                      { label: "Internships", val: jobStats.internships },
+                      { label: "Added Today", val: jobStats.addedToday },
+                      { label: "Verified", val: jobStats.verifiedJobs }
+                    ].map(stat => (
+                      <div key={stat.label} style={{ background: "#FFFFFF", border: "1px solid var(--border-color)", borderRadius: 12, padding: "8px 10px", textAlign: "center" }}>
+                        <div style={{ fontSize: 15, fontWeight: 800, color: "var(--primary)" }}>{stat.val ?? 0}</div>
+                        <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-faint)" }}>{stat.label}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {/* Category Filter Pills */}
-                <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 10 }}>
+                <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8 }}>
                   {JOB_CATEGORIES.map(cat => (
                     <button
                       key={cat}
@@ -1085,6 +1162,68 @@ export default function App() {
                       {cat}
                     </button>
                   ))}
+                </div>
+
+                {/* Work Mode, Verified & Sort Controls */}
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {["All", "Remote", "Hybrid", "On-site"].map(mode => (
+                      <button
+                        key={mode}
+                        onClick={() => setWorkModeFilter(mode)}
+                        style={{
+                          border: `1px solid ${workModeFilter === mode ? "var(--primary)" : "var(--border-color)"}`,
+                          background: workModeFilter === mode ? "var(--primary-light)" : "#FFFFFF",
+                          color: workModeFilter === mode ? "var(--primary)" : "var(--text-body)",
+                          borderRadius: 999,
+                          padding: "4px 10px",
+                          fontSize: 10.5,
+                          fontWeight: 600,
+                          cursor: "pointer"
+                        }}
+                      >
+                        {mode === "All" ? "All Modes" : mode}
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => setVerifiedOnly(v => !v)}
+                      style={{
+                        border: `1px solid ${verifiedOnly ? "var(--primary)" : "var(--border-color)"}`,
+                        background: verifiedOnly ? "var(--primary-light)" : "#FFFFFF",
+                        color: verifiedOnly ? "var(--primary)" : "var(--text-body)",
+                        borderRadius: 999,
+                        padding: "4px 10px",
+                        fontSize: 10.5,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 4
+                      }}
+                    >
+                      <ShieldCheck size={11} /> Verified Only
+                    </button>
+                  </div>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    aria-label="Sort jobs"
+                    style={{
+                      border: "1px solid var(--border-color)",
+                      background: "#FFFFFF",
+                      color: "var(--text-main)",
+                      borderRadius: 999,
+                      padding: "4px 10px",
+                      fontSize: 10.5,
+                      fontWeight: 600,
+                      cursor: "pointer"
+                    }}
+                  >
+                    <option value="latest">Sort: Latest Jobs</option>
+                    <option value="salary_desc">Salary: High to Low</option>
+                    <option value="salary_asc">Salary: Low to High</option>
+                    <option value="updated">Recently Updated</option>
+                  </select>
                 </div>
 
                 {/* Compare Jobs Bar */}
@@ -1110,6 +1249,27 @@ export default function App() {
                         </button>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {jobsLoading && (
+                  <div className="jobs-grid" style={{ marginBottom: 12 }}>
+                    {[1, 2, 3, 4].map(n => (
+                      <div key={n} className="glass-card" style={{ background: "#FFFFFF", borderRadius: 16, padding: 14, opacity: 0.65 }}>
+                        <div style={{ height: 16, width: "60%", background: "#E5E7EB", borderRadius: 6, marginBottom: 8 }} />
+                        <div style={{ height: 12, width: "40%", background: "#F3F4F6", borderRadius: 6, marginBottom: 12 }} />
+                        <div style={{ height: 28, width: "100%", background: "#F3F4F6", borderRadius: 999 }} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!jobsLoading && jobsError && (
+                  <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 14, padding: 14, marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                    <span style={{ fontSize: 12, color: "#991B1B", fontWeight: 600 }}>{jobsError}</span>
+                    <button onClick={fetchLiveJobs} className="action-btn" style={{ background: "#DC2626", color: "#FFFFFF", border: "none", borderRadius: 999, padding: "5px 12px", fontSize: 11, fontWeight: 700 }}>
+                      Retry
+                    </button>
                   </div>
                 )}
 
@@ -1195,9 +1355,16 @@ export default function App() {
                             </div>
                           </div>
 
-                          {/* Actions row: Prepare, Compare, Tailor Resume, Apply Now */}
+                              {/* Actions row: Details, Prepare, Resume, Compare, Share, Apply Now */}
                           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6, paddingTop: 6, borderTop: "1px solid var(--border-color)" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                              <button
+                                onClick={() => setDetailsJob(job)}
+                                className="action-btn"
+                                style={{ background: "#F3F4F6", border: "none", color: "var(--text-main)", borderRadius: 999, padding: "6px 10px", fontSize: 10.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}
+                              >
+                                <Eye size={11} /> Details
+                              </button>
                               <button
                                 onClick={() => setPrepareJob(job)}
                                 className="action-btn"
@@ -1218,6 +1385,21 @@ export default function App() {
                                 style={{ background: isCompared ? "#FEF3C7" : "#F3F4F6", border: "none", color: isCompared ? "#92400E" : "var(--text-body)", borderRadius: 999, padding: "6px 10px", fontSize: 10.5, fontWeight: 700 }}
                               >
                                 {isCompared ? "✓ Compare" : "Compare"}
+                              </button>
+                              <button
+                                onClick={() => {
+                                  const shareUrl = `${window.location.origin}/?job=${job.id}`;
+                                  if (navigator.share) {
+                                    navigator.share({ title: `${job.role} at ${job.company}`, url: shareUrl }).catch(() => {});
+                                  } else if (navigator.clipboard) {
+                                    navigator.clipboard.writeText(shareUrl).catch(() => {});
+                                  }
+                                }}
+                                title="Share job"
+                                className="action-btn"
+                                style={{ background: "#F3F4F6", border: "none", color: "var(--text-body)", borderRadius: 999, padding: "6px 8px", fontSize: 10.5, fontWeight: 700, display: "flex", alignItems: "center" }}
+                              >
+                                <Share2 size={11} />
                               </button>
                             </div>
 
@@ -2817,6 +2999,26 @@ export default function App() {
             }}
             onAddSkill={(s) => addProfileSkill(s)}
             onApplyOfficial={(j) => triggerHandoff(j)}
+          />
+        )}
+
+        {detailsJob && (
+          <JobDetailsModal
+            job={detailsJob}
+            isSaved={savedJobIds.includes(detailsJob.id)}
+            onToggleSave={() =>
+              setSavedJobIds(prev =>
+                prev.includes(detailsJob.id)
+                  ? prev.filter(id => id !== detailsJob.id)
+                  : [...prev, detailsJob.id]
+              )
+            }
+            onClose={() => setDetailsJob(null)}
+            onApply={(j) => {
+              api.applyJob(j.id).catch(() => {});
+              triggerHandoff(j);
+            }}
+            onSelectSimilar={(sim) => setDetailsJob(sim)}
           />
         )}
 
