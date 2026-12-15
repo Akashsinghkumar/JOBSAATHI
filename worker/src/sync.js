@@ -103,7 +103,7 @@ export async function runJobSync(sql, env, onlyProvider = null) {
         }
 
         if (deactivateIds.length > 0) {
-          await sql.query(`UPDATE jobs SET is_active = FALSE WHERE id = ANY($1::int[])`, [deactivateIds]);
+          await sql(`UPDATE jobs SET is_active = FALSE WHERE id = ANY($1::int[])`, [deactivateIds]);
         }
 
         // Batch upsert jobs in chunks of 30 (1 subrequest per chunk)
@@ -134,7 +134,7 @@ export async function runJobSync(sql, env, onlyProvider = null) {
             );
           }
 
-          const upserted = await sql.query(
+          const upserted = await sql(
             `INSERT INTO jobs (
               company, initial, accent, role, location, category, job_type,
               requisition_id, posted_date, expiry_date, salary, experience,
@@ -176,7 +176,7 @@ export async function runJobSync(sql, env, onlyProvider = null) {
           for (const j of uniqueCompanies) {
             cParams.push(j.company, j.companyLogo || "", j.careerUrl, j.verificationStatus === "official_verified");
           }
-          await sql.query(
+          await sql(
             `INSERT INTO companies (name, logo_url, career_url, verified) VALUES ${cValues} ON CONFLICT (name) DO NOTHING`,
             cParams
           );
