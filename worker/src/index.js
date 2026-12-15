@@ -535,7 +535,7 @@ app.get("/api/jobs/latest", async (c) => {
   try {
     const sql = getSql(c.env);
     const limit = Math.min(50, Number(c.req.query("limit") || 12));
-    const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY created_at DESC, id DESC LIMIT $1`, [limit]);
+    const rows = await sql.query(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY created_at DESC, id DESC LIMIT $1`, [limit]);
     return c.json({ jobs: rows });
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -545,7 +545,7 @@ app.get("/api/jobs/latest", async (c) => {
 app.get("/api/jobs/trending", async (c) => {
   try {
     const sql = getSql(c.env);
-    const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY (verification_status = 'official_verified') DESC, id DESC LIMIT 12`);
+    const rows = await sql.query(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY (verification_status = 'official_verified') DESC, id DESC LIMIT 12`);
     return c.json({ jobs: rows });
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -555,7 +555,7 @@ app.get("/api/jobs/trending", async (c) => {
 app.get("/api/jobs/recommended", async (c) => {
   try {
     const sql = getSql(c.env);
-    const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY id DESC LIMIT 20`);
+    const rows = await sql.query(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY id DESC LIMIT 20`);
     return c.json({ jobs: rows });
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -654,11 +654,11 @@ app.get("/api/jobs/search", async (c) => {
     else if (sort === "salary_asc") orderBy = "COALESCE(salary_min, salary_max, 999999999) ASC, id DESC";
     else if (sort === "updated") orderBy = "updated_at DESC, id DESC";
 
-    const countRows = await sql.unsafe(`SELECT COUNT(*)::int AS total FROM jobs WHERE ${whereClause}`, params);
+    const countRows = await sql.query(`SELECT COUNT(*)::int AS total FROM jobs WHERE ${whereClause}`, params);
     const total = countRows[0]?.total || 0;
 
     params.push(limit, offset);
-    const rows = await sql.unsafe(
+    const rows = await sql.query(
       `SELECT ${JOB_SELECT_SQL} FROM jobs WHERE ${whereClause} ORDER BY ${orderBy} LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
     );
@@ -673,7 +673,7 @@ app.get("/api/jobs", async (c) => {
   try {
     const sql = getSql(c.env);
     const limit = Math.min(100, Number(c.req.query("limit") || 40));
-    const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY created_at DESC, id DESC LIMIT $1`, [limit]);
+    const rows = await sql.query(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY created_at DESC, id DESC LIMIT $1`, [limit]);
     return c.json({ jobs: rows });
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -684,7 +684,7 @@ app.get("/api/jobs/:id", async (c) => {
   const id = Number(c.req.param("id"));
   if (!id) return c.json({ error: "Invalid job id" }, 400);
   const sql = getSql(c.env);
-  const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE id = $1 LIMIT 1`, [id]);
+  const rows = await sql.query(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE id = $1 LIMIT 1`, [id]);
   return rows.length ? c.json({ job: rows[0] }) : c.json({ error: "Job not found" }, 404);
 });
 
@@ -694,7 +694,7 @@ app.get("/api/jobs/:id/similar", async (c) => {
   const sql = getSql(c.env);
   const [target] = await sql`SELECT category FROM jobs WHERE id = ${id} LIMIT 1`;
   const cat = target?.category || "IT & Software Development";
-  const rows = await sql.unsafe(
+  const rows = await sql.query(
     `SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE AND id <> $1 AND category = $2 ORDER BY id DESC LIMIT 4`,
     [id, cat]
   );
@@ -773,7 +773,7 @@ app.post("/api/user/job-alerts", async (c) => {
 // Admin & Sync Endpoints
 app.get("/api/admin/jobs", async (c) => {
   const sql = getSql(c.env);
-  const rows = await sql.unsafe(`SELECT ${JOB_SELECT_SQL}, is_active AS "isActive" FROM jobs ORDER BY id DESC LIMIT 100`);
+  const rows = await sql.query(`SELECT ${JOB_SELECT_SQL}, is_active AS "isActive" FROM jobs ORDER BY id DESC LIMIT 100`);
   return c.json({ jobs: rows });
 });
 
