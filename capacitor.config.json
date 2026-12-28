@@ -1,0 +1,8 @@
+{
+  "appId": "com.jobsaathi.app",
+  "appName": "JobSaathi",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

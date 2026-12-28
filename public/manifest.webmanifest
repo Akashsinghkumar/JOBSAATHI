@@ -1,0 +1,19 @@
+{
+  "name": "JobSaathi - Career & Live Jobs",
+  "short_name": "JobSaathi",
+  "description": "Live verified jobs, AI mock interviews, practice tests, and ATS resume builder.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F7FAFA",
+  "theme_color": "#00A5AB",
+  "icons": [
+    {
+      "src": "/JobSaathi.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

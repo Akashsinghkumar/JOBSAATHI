@@ -1,4 +1,12 @@
-const API_BASE = import.meta.env.VITE_API_BASE || "";
+const isNativeCapacitor =
+  typeof window !== "undefined" &&
+  (window.location.protocol === "capacitor:" ||
+    window.location.protocol === "ionic:" ||
+    Boolean(window.Capacitor?.isNativePlatform?.()));
+
+const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  (isNativeCapacitor ? "https://jobsaathi.akashsingh91554.workers.dev" : "");
 
 export function getAuthToken() {
   try {
