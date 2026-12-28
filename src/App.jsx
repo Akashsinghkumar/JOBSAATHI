@@ -180,6 +180,30 @@ export default function App() {
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [resumeUploading, setResumeUploading] = useState(false);
   const [resumeStatusMsg, setResumeStatusMsg] = useState("");
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onInstalled = () => setDeferredInstallPrompt(null);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice.catch(() => ({ outcome: "dismissed" }));
+    if (outcome === "accepted") {
+      setDeferredInstallPrompt(null);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -868,6 +892,19 @@ export default function App() {
               <span>Practice Studio</span>
             </button>
 
+            {deferredInstallPrompt && (
+              <div style={{ marginTop: 10 }}>
+                <button
+                  onClick={handleInstallPwa}
+                  className="action-btn"
+                  style={{ width: "100%", padding: "10px 14px", borderRadius: 12, border: "1px solid rgba(255,255,255,0.4)", background: "#FFFFFF", color: "var(--primary)", fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", gap: 7, cursor: "pointer" }}
+                >
+                  <Download size={15} />
+                  <span>Install App</span>
+                </button>
+              </div>
+            )}
+
             <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.18)" }}>
               <button
                 onClick={() => { setIsResumeCustomizing(false); setAddStep(1); setScreen("add"); }}
@@ -959,7 +996,17 @@ export default function App() {
                       style={{ height: 36, width: "auto", display: "block" }}
                     />
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    {deferredInstallPrompt && (
+                      <button
+                        onClick={handleInstallPwa}
+                        className="action-btn"
+                        style={{ background: "#FFFFFF", color: "var(--primary)", border: "none", borderRadius: 999, padding: "5px 10px", fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}
+                        title="Install JobSaathi App"
+                      >
+                        <Download size={13} /> Install
+                      </button>
+                    )}
                     <button
                       onClick={() => setShowNotificationsList(true)}
                       style={{ position: "relative", background: "transparent", border: "none", cursor: "pointer", padding: 2, display: "flex", alignItems: "center", justifyContent: "center" }}
