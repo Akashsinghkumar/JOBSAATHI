@@ -1066,7 +1066,7 @@ export default function App() {
 
               {/* 4 Quick Job Type Filter Tiles (Full Time | Part Time | Remote | Fresher) */}
               <div className="section-pad">
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+                <div className="quick-filter-grid">
                   {[
                     { id: "Full Time", label: "Full Time", icon: Briefcase },
                     { id: "Part Time", label: "Part Time", icon: Clock },
@@ -1666,7 +1666,7 @@ export default function App() {
 
               {/* Status Stats Summary Grid */}
               <div className="section-pad">
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+                <div className="quick-filter-grid">
                   {[
                     { label: "Saved", val: applications.filter(a => a.status === "Saved").length, color: "#E0E6F0", text: "var(--text-main)" },
                     { label: "Applied", val: applications.filter(a => a.status === "Applied").length, color: "var(--blue-light)", text: "var(--blue-dark)" },
@@ -1847,7 +1847,7 @@ export default function App() {
                         />
                       </div>
 
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                      <div className="two-col-auto">
                         <div>
                           <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 5 }}>Salary LPA</label>
                           <input 
