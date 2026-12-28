@@ -868,50 +868,50 @@ export default function App() {
               <span>Practice Studio</span>
             </button>
 
-            <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.18)", display: "flex", alignItems: "center", justifyContent: "space-around", gap: 8 }}>
+            <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.18)" }}>
               <button
-                type="button"
                 onClick={() => { setIsResumeCustomizing(false); setAddStep(1); setScreen("add"); }}
                 className="action-btn"
-                title="Log Application"
-                aria-label="Log Application"
-                style={{ width: 42, height: 42, borderRadius: 12, border: "1px solid rgba(255, 255, 255, 0.35)", background: "rgba(255, 255, 255, 0.16)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: "1px solid rgba(255, 255, 255, 0.35)", background: "rgba(255, 255, 255, 0.16)", color: "#FFFFFF", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
               >
-                <Plus size={19} strokeWidth={2.5} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => { setIsResumeCustomizing(false); setScreen("board"); }}
-                className="action-btn"
-                title={profile.name}
-                aria-label={profile.name}
-                style={{ width: 42, height: 42, borderRadius: 999, border: "2px solid rgba(255,255,255,0.55)", background: "#FFFFFF", color: "var(--primary)", fontSize: 15, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
-              >
-                {profile.name.charAt(0)}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (isLoggedIn) {
-                    setAuthToken("");
-                    setIsLoggedIn(false);
-                    setActivePush({ id: Date.now(), title: "Signed out", body: "You have logged out.", time: "Just now" });
-                  } else {
-                    setAuthError("");
-                    setAuthScreen("login");
-                  }
-                }}
-                className="action-btn"
-                title={isLoggedIn ? "Sign Out" : "Login / Create Account"}
-                aria-label={isLoggedIn ? "Sign Out" : "Login / Create Account"}
-                style={{ width: 42, height: 42, borderRadius: 12, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(255,255,255,0.12)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
-              >
-                <LogOut size={18} />
+                <Plus size={16} strokeWidth={2.5} />
+                <span>Log Application</span>
               </button>
             </div>
           </nav>
+
+          {/* Mini Profile Footer + Account Switch */}
+          <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div
+              onClick={() => { setIsResumeCustomizing(false); setScreen("board"); }}
+              style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px", borderRadius: 14, background: "rgba(255,255,255,0.14)", cursor: "pointer" }}
+            >
+              <div style={{ width: 36, height: 36, borderRadius: 999, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 800, color: "var(--primary)", flexShrink: 0 }}>
+                {profile.name.charAt(0)}
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "#FFF", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{profile.name}</div>
+                <div style={{ fontSize: 10.5, color: "rgba(255,255,255,0.8)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{profile.education.year}</div>
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                if (isLoggedIn) {
+                  setAuthToken("");
+                  setIsLoggedIn(false);
+                  setActivePush({ id: Date.now(), title: "Signed out", body: "You have logged out.", time: "Just now" });
+                } else {
+                  setAuthError("");
+                  setAuthScreen("login");
+                }
+              }}
+              className="action-btn"
+              style={{ width: "100%", padding: "8px 12px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#FFFFFF", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, cursor: "pointer" }}
+            >
+              <LogOut size={14} />
+              <span>{isLoggedIn ? "Sign Out" : "Login / Create Account"}</span>
+            </button>
+          </div>
         </aside>
 
         {/* ---------------------------------------------------------
@@ -3767,57 +3767,18 @@ export default function App() {
                 <span>Practice Studio (40 Qs)</span>
               </button>
 
-              <div style={{ marginTop: "auto", paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.18)", display: "flex", alignItems: "center", justifyContent: "space-around", gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setIsResumeCustomizing(false);
-                    setAddStep(1);
-                    setScreen("add");
-                  }}
-                  className="action-btn"
-                  title="Log Application"
-                  aria-label="Log Application"
-                  style={{ width: 44, height: 44, borderRadius: 12, border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.16)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
-                >
-                  <Plus size={19} strokeWidth={2.5} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setIsResumeCustomizing(false);
-                    setScreen("board");
-                  }}
-                  className="action-btn"
-                  title={profile.name}
-                  aria-label={profile.name}
-                  style={{ width: 44, height: 44, borderRadius: 999, border: "2px solid rgba(255,255,255,0.55)", background: "#FFFFFF", color: "var(--primary)", fontSize: 15, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
-                >
-                  {profile.name.charAt(0)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    if (isLoggedIn) {
-                      setAuthToken("");
-                      setIsLoggedIn(false);
-                      setActivePush({ id: Date.now(), title: "Signed out", body: "You have logged out.", time: "Just now" });
-                    } else {
-                      setAuthError("");
-                      setAuthScreen("login");
-                    }
-                  }}
-                  className="action-btn"
-                  title={isLoggedIn ? "Sign Out" : "Login / Create Account"}
-                  aria-label={isLoggedIn ? "Sign Out" : "Login / Create Account"}
-                  style={{ width: 44, height: 44, borderRadius: 12, border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.16)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
-                >
-                  <LogOut size={18} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setAuthScreen("login");
+                }}
+                className="action-btn"
+                style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.16)", color: "#FFFFFF", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+              >
+                <LogOut size={16} />
+                <span>Login / Create Account</span>
+              </button>
             </div>
           </div>
         )}
