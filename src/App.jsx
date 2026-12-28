@@ -3771,13 +3771,20 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  setAuthScreen("login");
+                  if (isLoggedIn) {
+                    setAuthToken("");
+                    setIsLoggedIn(false);
+                    setActivePush({ id: Date.now(), title: "Signed out", body: "You have logged out.", time: "Just now" });
+                  } else {
+                    setAuthError("");
+                    setAuthScreen("login");
+                  }
                 }}
                 className="action-btn"
                 style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.16)", color: "#FFFFFF", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
               >
                 <LogOut size={16} />
-                <span>Login / Create Account</span>
+                <span>{isLoggedIn ? "Sign Out" : "Login / Create Account"}</span>
               </button>
             </div>
           </div>
