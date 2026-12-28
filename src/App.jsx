@@ -181,13 +181,24 @@ export default function App() {
   const [resumeUploading, setResumeUploading] = useState(false);
   const [resumeStatusMsg, setResumeStatusMsg] = useState("");
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.matchMedia?.("(display-mode: standalone)")?.matches ||
+      window.navigator?.standalone === true ||
+      Boolean(window.Capacitor?.isNativePlatform?.())
+    );
+  });
 
   useEffect(() => {
     const onBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredInstallPrompt(e);
     };
-    const onInstalled = () => setDeferredInstallPrompt(null);
+    const onInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandaloneApp(true);
+    };
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
@@ -197,12 +208,24 @@ export default function App() {
   }, []);
 
   const handleInstallPwa = async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    const { outcome } = await deferredInstallPrompt.userChoice.catch(() => ({ outcome: "dismissed" }));
-    if (outcome === "accepted") {
-      setDeferredInstallPrompt(null);
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice.catch(() => ({ outcome: "dismissed" }));
+      if (outcome === "accepted") {
+        setDeferredInstallPrompt(null);
+        setIsStandaloneApp(true);
+      }
+      return;
     }
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+    setActivePush({
+      id: Date.now(),
+      title: "Install JobSaathi App",
+      body: isIos
+        ? "Safari me niche Share icon (□↑) dabakar 'Add to Home Screen' par tap karein."
+        : "Browser menu (⋮) me 'Install app' ya 'Add to Home screen' par tap karein.",
+      time: "Just now"
+    });
   };
 
   useEffect(() => {
@@ -892,7 +915,7 @@ export default function App() {
               <span>Practice Studio</span>
             </button>
 
-            {deferredInstallPrompt && (
+            {!isStandaloneApp && (
               <div style={{ marginTop: 10 }}>
                 <button
                   onClick={handleInstallPwa}
@@ -997,7 +1020,7 @@ export default function App() {
                     />
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    {deferredInstallPrompt && (
+                    {!isStandaloneApp && (
                       <button
                         onClick={handleInstallPwa}
                         className="action-btn"
