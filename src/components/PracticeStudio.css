@@ -51,8 +51,10 @@
   justify-content: space-between;
   gap: 12px;
   padding: max(12px, env(safe-area-inset-top, 12px)) clamp(12px, 3vw, 22px) 12px;
-  background: var(--ps-surface);
-  border-bottom: 1px solid var(--ps-border);
+  background: #00A5AB;
+  color: #FFFFFF;
+  border-bottom: 1px solid rgba(0, 139, 135, 0.35);
+  box-shadow: 0 2px 10px rgba(0, 100, 98, 0.14);
   position: sticky;
   top: 0;
   z-index: 5;
@@ -66,9 +68,8 @@
 }
 
 .ps-wordmark-badge {
-  background: #00A5AB;
-  border-radius: 10px;
-  padding: 6px 12px;
+  background: transparent;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -76,7 +77,7 @@
 }
 
 .ps-wordmark-img {
-  height: 24px;
+  height: 26px;
   width: auto;
   display: block;
 }
@@ -84,9 +85,9 @@
 .ps-brand strong {
   font-size: 19px;
   letter-spacing: -0.6px;
+  color: #FFFFFF;
 }
 
-.ps-brand small,
 .ps-muted {
   color: var(--ps-muted);
 }
@@ -97,18 +98,27 @@
   letter-spacing: 1.5px;
   text-transform: uppercase;
   font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .ps-exam-title {
   text-align: center;
   font-weight: 700;
+  color: #FFFFFF;
 }
 
 .ps-exam-title small {
   display: block;
-  font-weight: 400;
-  color: var(--ps-muted);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
   margin-top: 3px;
+}
+
+.ps-top > div:last-child button {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  color: #FFFFFF;
+  font-weight: 700;
 }
 
 .ps-timer {
@@ -116,8 +126,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #f1f7f3;
-  border: 1px solid var(--ps-border);
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
   border-radius: 12px;
   padding: 8px 12px;
   font-weight: 800;
@@ -125,14 +136,15 @@
 
 .ps-timer small {
   font-size: 11px;
-  font-weight: 500;
-  color: var(--ps-muted);
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .ps-timer button {
   padding: 4px 6px;
   border: 0;
   background: transparent;
+  color: #FFFFFF;
 }
 
 .ps-timer.low {
