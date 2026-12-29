@@ -1218,7 +1218,7 @@ export default function App() {
                 )}
 
                 {/* Category Filter Pills */}
-                <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8 }}>
+                <div className="no-scrollbar" style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, marginBottom: 14 }}>
                   {JOB_CATEGORIES.map(cat => (
                     <button
                       key={cat}
@@ -1241,7 +1241,7 @@ export default function App() {
                 </div>
 
                 {/* Work Mode, Verified & Sort Controls */}
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4, marginBottom: 12 }}>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                     {["All", "Remote", "Hybrid", "On-site"].map(mode => (
                       <button
