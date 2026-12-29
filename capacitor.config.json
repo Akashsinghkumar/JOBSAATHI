@@ -3,6 +3,7 @@
   "appName": "JobSaathi",
   "webDir": "dist",
   "server": {
+    "url": "https://jobsaathi.akashsingh91554.workers.dev",
     "androidScheme": "https"
   }
 }
