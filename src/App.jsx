@@ -65,6 +65,35 @@ import {
   generateCoverLetter
 } from "./utils/resumeTemplates";
 
+const REGION_LANGUAGES = [
+  { keys: ["kerala", "kochi", "cochin", "thiruvananthapuram", "trivandrum", "kozhikode", "thrissur", "kollam"], id: "Malayalam", label: "മലയാളം (Malayalam)", greet: "നമസ്കാരം! ഞാൻ നിങ്ങളുടെ JobSaathi AI ആണ്. ജോലികൾ, സ്കിൽസ്, അല്ലെങ്കിൽ റെസ്യൂമെ കുറിച്ച് ചോദിക്കൂ." },
+  { keys: ["hyderabad", "telangana", "andhra", "visakhapatnam", "vijayawada", "warangal", "tirupati", "guntur"], id: "Telugu", label: "తెలుగు (Telugu)", greet: "నమస్కారం! నేను మీ JobSaathi AI ని. ఉద్యోగాలు, స్కిల్స్ లేదా రెజ్యూమ్ గురించి అడగండి." },
+  { keys: ["tamil", "chennai", "coimbatore", "madurai", "salem", "trichy", "vellore"], id: "Tamil", label: "தமிழ் (Tamil)", greet: "வணக்கம்! நான் உங்கள் JobSaathi AI. வேலைகள், திறன்கள் அல்லது ரெஸ்யூம் பற்றி கேளுங்கள்." },
+  { keys: ["karnataka", "bengaluru", "bangalore", "mysuru", "mysore", "mangalore", "hubli"], id: "Kannada", label: "ಕನ್ನಡ (Kannada)", greet: "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ JobSaathi AI. ಉದ್ಯೋಗಗಳು, ಕೌಶಲ್ಯಗಳು ಅಥವಾ ರೆಸ್ಯೂಮ್ ಬಗ್ಗೆ ಕೇಳಿ." },
+  { keys: ["maharashtra", "mumbai", "pune", "nagpur", "nashik", "thane", "aurangabad"], id: "Marathi", label: "मराठी (Marathi)", greet: "नमस्कार! मी तुमचा JobSaathi AI आहे. नोकऱ्या, कौशल्ये किंवा रेझ्युमे बद्दल विचारा." },
+  { keys: ["bengal", "kolkata", "howrah", "durgapur", "siliguri"], id: "Bengali", label: "বাংলা (Bengali)", greet: "নমস্কার! আমি আপনার JobSaathi AI। চাকরি, দক্ষতা বা রিজিউম সম্পর্কে জিজ্ঞাসা করুন।" },
+  { keys: ["gujarat", "ahmedabad", "surat", "vadodara", "rajkot", "gandhinagar"], id: "Gujarati", label: "ગુજરાતી (Gujarati)", greet: "નમસ્તે! હું તમારો JobSaathi AI છું. નોકરીઓ, સ્કિલ્સ અથવા રેઝ્યૂમે વિશે પૂછો." },
+  { keys: ["punjab", "chandigarh", "ludhiana", "amritsar", "jalandhar", "patiala"], id: "Punjabi", label: "ਪੰਜਾਬੀ (Punjabi)", greet: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਤੁਹਾਡਾ JobSaathi AI ਹਾਂ। ਨੌਕਰੀਆਂ, ਹੁਨਰ ਜਾਂ ਰੈਜ਼ਿਊਮੇ ਬਾਰੇ ਪੁੱਛੋ।" },
+  { keys: ["odisha", "bhubaneswar", "cuttack", "rourkela", "puri"], id: "Odia", label: "ଓଡ଼ିଆ (Odia)", greet: "ନମସ୍କାର! ମୁଁ ଆପଣଙ୍କ JobSaathi AI। ଚାକିରି, ଦକ୍ଷତା କିମ୍ବା ରେଜ୍ୟୁମେ ବିଷୟରେ ପଚାରନ୍ତୁ।" },
+  { keys: ["assam", "guwahati", "silchar", "dibrugarh"], id: "Assamese", label: "অসমীয়া (Assamese)", greet: "নমস্কাৰ! মই আপোনাৰ JobSaathi AI। চাকৰি, দক্ষতা বা ৰিজিউমৰ বিষয়ে সোধক।" }
+];
+
+function getLocalLanguageForLocation(location = "") {
+  const loc = String(location || "").toLowerCase();
+  return REGION_LANGUAGES.find(r => r.keys.some(k => loc.includes(k))) || null;
+}
+
+function getAiGreeting(lang, localLangObj) {
+  if (lang === "English") {
+    return "Hello! I am your JobSaathi AI. Ask me about live jobs, missing skills, or tailoring your resume.";
+  }
+  if (lang === "Hindi") {
+    return "Namaste! Main aapka JobSaathi AI hoon. Apni skills add karein ya live career portals sync karke jobs explore karein.";
+  }
+  const match = localLangObj?.id === lang ? localLangObj : REGION_LANGUAGES.find(r => r.id === lang);
+  return match ? match.greet : "Namaste! Main aapka JobSaathi AI hoon.";
+}
+
 // ---------------------------------------------------------
 // Clean Empty Profile (Populated by real user & Neon Postgres)
 // ---------------------------------------------------------
@@ -447,11 +476,31 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
   
-  // Saathi AI state
-  const [chatMessages, setChatMessages] = useState([
-    { id: 1, sender: "ai", text: "Namaste! Main aapka JobSaathi AI hoon. Apni skills add karein ya live career portals sync karke jobs explore karein." }
+  // Saathi AI state (Location-aware regional language + universal Hindi & English)
+  const detectedLocalLang = getLocalLanguageForLocation(profile.location);
+  const [chatLang, setChatLang] = useState(() => detectedLocalLang?.id || "Hindi");
+  const [chatLangManual, setChatLangManual] = useState(false);
+  const [chatMessages, setChatMessages] = useState(() => [
+    { id: 1, sender: "ai", text: getAiGreeting(detectedLocalLang?.id || "Hindi", detectedLocalLang) }
   ]);
   const [chatInput, setChatInput] = useState("");
+
+  useEffect(() => {
+    if (!chatLangManual && detectedLocalLang && chatLang !== detectedLocalLang.id) {
+      setChatLang(detectedLocalLang.id);
+      setChatMessages([{ id: 1, sender: "ai", text: getAiGreeting(detectedLocalLang.id, detectedLocalLang) }]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.location]);
+
+  const handleSelectChatLang = (nextLang) => {
+    setChatLang(nextLang);
+    setChatLangManual(true);
+    setChatMessages(prev => [
+      ...prev,
+      { id: Date.now(), sender: "ai", text: getAiGreeting(nextLang, detectedLocalLang) }
+    ]);
+  };
 
   // Print Preview state
   const [isPrintLayoutActive, setIsPrintLayoutActive] = useState(false);
@@ -670,8 +719,8 @@ export default function App() {
     setScreen("records");
   };
 
-  // Chat message submit handler
-  const handleSendChatMessage = (textToSend = null) => {
+  // Chat message submit handler (respects selected AI chat language)
+  const handleSendChatMessage = async (textToSend = null) => {
     const query = textToSend || chatInput;
     if (!query.trim()) return;
 
@@ -679,45 +728,71 @@ export default function App() {
     setChatMessages(prev => [...prev, userMsg]);
     setChatInput("");
 
-    // Simulate AI thinking and response
-    setTimeout(() => {
-      let aiText = "Mujhe samajh nahi aaya. Kya aap TCS, Wipro ya Amazon ke jobs ke baare mein jaanna chahte hain?";
-      let hasAction = false;
-      let jobToLink = null;
+    // Try live backend AI endpoint first with selected language
+    try {
+      const profileSummary = `Name: ${profile.name}, Location: ${profile.location}, Skills: ${profile.skills.join(", ")}`;
+      const aiRes = await api.aiChat(query, profileSummary, chatLang);
+      if (aiRes?.mode === "openai" && aiRes?.reply) {
+        setChatMessages(prev => [...prev, { id: Date.now() + 1, sender: "ai", text: aiRes.reply }]);
+        return;
+      }
+    } catch {
+      // Fall back to local smart assistant
+    }
 
-      const qLower = query.toLowerCase();
-      if (qLower.includes("tcs") || qLower.includes("fresher")) {
-        const tcs = computedJobs.find(j => j.company === "TCS");
-        if (tcs) {
-          aiText = `TCS Ninja role software engineer (Fresher) hiring portal open hai. Match score ${tcs.matchScore}% hai. Aapke profile ke hisab se maine automatic custom resume compile kar diya hai.`;
-          hasAction = true;
-          jobToLink = tcs;
-        }
-      } else if (qLower.includes("skill") || qLower.includes("gap") || qLower.includes("missing")) {
-        const missingSkills = Array.from(new Set(computedJobs.flatMap(j => j.missingSkills)));
-        if (missingSkills.length > 0) {
-          aiText = `Aapke profile mein ye essential skills missing hain jo dynamic jobs search engine ne check kiya: ${missingSkills.slice(0,3).join(", ")}. Board tab pe jaakar free courses se inhein add karke match rate improve kar sakte hain.`;
-        } else {
-          aiText = "Congratulations! Aapke profile ke saare skills target job requirements se perfectly match hote hain.";
-        }
-      } else if (qLower.includes("scan") || qLower.includes("check") || qLower.includes("verify")) {
-        aiText = "Maine companies ke official RSS and job career pages scan karna start kar diya hai. Just a moment...";
-        triggerScan();
-      } else if (qLower.includes("resume") || qLower.includes("cv")) {
-        const topJob = computedJobs[0];
-        aiText = `Aapke top match job (${topJob.company} - ${topJob.role}) ke liye customized resume ready kar diya hai. View in Records button dabakar custom print download kar sakte hain.`;
+    const qLower = query.toLowerCase();
+    const isEn = chatLang === "English";
+    const isLocalNonHiEn = chatLang !== "Hindi" && chatLang !== "English";
+    const localPrefix = isLocalNonHiEn ? `[${chatLang}] ` : "";
+    let aiText = isEn
+      ? "I can help you explore live jobs, check your skill gaps, or tailor your resume. Try asking about jobs, skills, or resume!"
+      : `${localPrefix}Aap live jobs, skill gaps, ya custom resume ke baare mein pooch sakte hain.`;
+    let hasAction = false;
+    let jobToLink = null;
+
+    if (qLower.includes("tcs") || qLower.includes("fresher") || qLower.includes("job")) {
+      const matchJob = computedJobs[0];
+      if (matchJob) {
+        aiText = isEn
+          ? `${matchJob.company} — ${matchJob.role} (${matchJob.location}) is open with a ${matchJob.matchScore}% skill match.`
+          : `${localPrefix}${matchJob.company} — ${matchJob.role} (${matchJob.location}) open hai (${matchJob.matchScore}% skill match).`;
+        hasAction = true;
+        jobToLink = matchJob;
+      }
+    } else if (qLower.includes("skill") || qLower.includes("gap") || qLower.includes("missing")) {
+      const missingSkills = Array.from(new Set(computedJobs.flatMap(j => j.missingSkills)));
+      if (missingSkills.length > 0) {
+        aiText = isEn
+          ? `Key skills to add for higher match scores: ${missingSkills.slice(0, 3).join(", ")}.`
+          : `${localPrefix}Match score badhane ke liye ye skills add karein: ${missingSkills.slice(0, 3).join(", ")}.`;
+      } else {
+        aiText = isEn
+          ? "Your skills match the current job requirements well!"
+          : `${localPrefix}Aapki skills current jobs ke hisab se strong hain!`;
+      }
+    } else if (qLower.includes("scan") || qLower.includes("check") || qLower.includes("verify")) {
+      aiText = isEn
+        ? "Syncing live career portals now. Please wait a moment..."
+        : `${localPrefix}Live career portals sync ho rahe hain...`;
+      triggerScan();
+    } else if (qLower.includes("resume") || qLower.includes("cv")) {
+      const topJob = computedJobs[0];
+      if (topJob) {
+        aiText = isEn
+          ? `Tailored resume ready for ${topJob.company} - ${topJob.role}. Click below to customize and download.`
+          : `${localPrefix}${topJob.company} - ${topJob.role} ke liye tailored resume ready hai. Niche button par tap karein.`;
         hasAction = true;
         jobToLink = topJob;
       }
+    }
 
-      setChatMessages(prev => [...prev, {
-        id: Date.now() + 1,
-        sender: "ai",
-        text: aiText,
-        action: hasAction,
-        jobLink: jobToLink
-      }]);
-    }, 1000);
+    setChatMessages(prev => [...prev, {
+      id: Date.now() + 1,
+      sender: "ai",
+      text: aiText,
+      action: hasAction,
+      jobLink: jobToLink
+    }]);
   };
 
   return (
@@ -2078,16 +2153,75 @@ export default function App() {
             </div>
           )}
 
-          {/* 4. SAATHI AI BILINGUAL CHAT */}
+          {/* 4. SAATHI AI MULTILINGUAL CHAT */}
           {screen === "saathi" && (
             <div className="saathi-container">
-              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "18px 20px 24px", borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
-                <h1 style={{ fontSize: 20, fontWeight: 800, color: "#FFFFFF", margin: 0, fontFamily: "var(--font-heading)", display: "flex", alignItems: "center", gap: 8 }}>
-                  <Bot size={22} color="#FFF" /> Saathi AI
-                </h1>
-                <p style={{ fontSize: 12.5, color: "rgba(255,255,255,0.85)", marginTop: 4, lineHeight: 1.35 }}>
-                  Talk to your assistant in Hindi/English (Hinglish) to analyze resumes or search career sites.
+              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "max(16px, env(safe-area-inset-top, 16px)) 20px 18px", borderBottomLeftRadius: 24, borderBottomRightRadius: 24 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                  <h1 style={{ fontSize: 20, fontWeight: 800, color: "#FFFFFF", margin: 0, fontFamily: "var(--font-heading)", display: "flex", alignItems: "center", gap: 8 }}>
+                    <Bot size={22} color="#FFF" /> Saathi AI
+                  </h1>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: "rgba(255,255,255,0.9)", background: "rgba(255,255,255,0.16)", padding: "4px 10px", borderRadius: 999 }}>
+                    {profile.location || "India"}
+                  </span>
+                </div>
+                <p style={{ fontSize: 12, color: "rgba(255,255,255,0.88)", marginTop: 4, lineHeight: 1.35 }}>
+                  Choose your preferred AI chat language ({detectedLocalLang ? `${detectedLocalLang.id} prioritized for your location, ` : ""}Hindi &amp; English universal).
                 </p>
+
+                {/* AI Chat Language Selector (Local priority + Universal Hindi/English + More) */}
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+                  {[
+                    ...(detectedLocalLang ? [{ id: detectedLocalLang.id, label: `${detectedLocalLang.label} ★ Local` }] : []),
+                    { id: "Hindi", label: "हिंदी (Hindi)" },
+                    { id: "English", label: "English" }
+                  ].map(opt => {
+                    const active = chatLang === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectChatLang(opt.id)}
+                        style={{
+                          border: `1px solid ${active ? "#FFFFFF" : "rgba(255,255,255,0.35)"}`,
+                          background: active ? "#FFFFFF" : "rgba(255,255,255,0.14)",
+                          color: active ? "var(--primary)" : "#FFFFFF",
+                          borderRadius: 999,
+                          padding: "5px 11px",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: "pointer"
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                  <select
+                    aria-label="More AI chat languages"
+                    value={REGION_LANGUAGES.some(r => r.id === chatLang) && chatLang !== detectedLocalLang?.id ? chatLang : ""}
+                    onChange={(e) => {
+                      if (e.target.value) handleSelectChatLang(e.target.value);
+                    }}
+                    style={{
+                      border: "1px solid rgba(255,255,255,0.35)",
+                      background: "rgba(255,255,255,0.14)",
+                      color: "#FFFFFF",
+                      borderRadius: 999,
+                      padding: "4px 10px",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: "pointer"
+                    }}
+                  >
+                    <option value="" style={{ color: "#111827" }}>More Languages</option>
+                    {REGION_LANGUAGES.filter(r => r.id !== detectedLocalLang?.id).map(r => (
+                      <option key={r.id} value={r.id} style={{ color: "#111827" }}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               {/* Chat Thread */}
@@ -2147,7 +2281,7 @@ export default function App() {
                 <div style={{ background: "white", padding: "6px 6px 6px 14px", borderRadius: 99, display: "flex", alignItems: "center", gap: 10, boxShadow: "var(--shadow-lg)" }}>
                   <input 
                     type="text" 
-                    placeholder="Ask Saathi in Hindi/English..."
+                    placeholder={`Ask Saathi in ${chatLang}...`}
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleSendChatMessage()}

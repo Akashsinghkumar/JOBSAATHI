@@ -951,11 +951,11 @@ app.post("/api/code/run", async (c) => {
 // ---------------------------------------------------------
 app.post("/api/ai/chat", async (c) => {
   try {
-    const { message, profileSummary = "" } = await c.req.json();
+    const { message, profileSummary = "", language = "Hindi" } = await c.req.json();
     if (!c.env.OPENAI_API_KEY) {
       return c.json({
         mode: "fallback",
-        reply: `Saathi AI (Local Mode): Aapka sawal "${message}" receive hua. Live LLM responses ke liye Cloudflare Worker mein OPENAI_API_KEY secret set karein.`
+        reply: `Saathi AI (${language}): "${message}"`
       });
     }
 
@@ -970,7 +970,7 @@ app.post("/api/ai/chat", async (c) => {
         messages: [
           {
             role: "system",
-            content: `You are Saathi AI, a helpful bilingual (Hindi/English Hinglish) career assistant for JobSaathi. Never invent candidate experience. User profile: ${profileSummary}`
+            content: `You are Saathi AI, a helpful career assistant for JobSaathi. Respond strictly in ${language}. Never invent candidate experience. User profile: ${profileSummary}`
           },
           { role: "user", content: message }
         ],

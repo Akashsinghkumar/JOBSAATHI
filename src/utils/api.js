@@ -76,8 +76,8 @@ export const api = {
   updateApplicationStatus: (id, status) =>
     request(`/api/applications/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
   runCode: (payload) => request("/api/code/run", { method: "POST", body: JSON.stringify(payload) }),
-  aiChat: (message, profileSummary) =>
-    request("/api/ai/chat", { method: "POST", body: JSON.stringify({ message, profileSummary }) }),
+  aiChat: (message, profileSummary, language = "Hindi") =>
+    request("/api/ai/chat", { method: "POST", body: JSON.stringify({ message, profileSummary, language }) }),
   uploadResume: async (file) => {
     const token = getAuthToken();
     const formData = new FormData();
