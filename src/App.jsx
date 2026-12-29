@@ -361,6 +361,7 @@ export default function App() {
   };
 
   useEffect(() => {
+    window.Capacitor?.Plugins?.SplashScreen?.hide?.().catch?.(() => {});
     fetchJobStats();
 
     const token = getAuthToken();
