@@ -1,9 +1,9 @@
-const CACHE_NAME = "jobsaathi-shell-v1";
+const CACHE_NAME = "jobsaathi-shell-v2";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(["/", "/manifest.webmanifest", "/JobSaathi.svg"]).catch(() => {}))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(["/", "/manifest.webmanifest", "/favicon.png?v=6"]).catch(() => {}))
   );
 });
 
@@ -19,18 +19,38 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  // Always bypass cache for live API calls
-  if (url.pathname.startsWith("/api/")) return;
 
+  // Never cache live API calls or APK download
+  if (url.pathname.startsWith("/api/") || url.pathname.endsWith(".apk")) return;
+
+  // Cache-first for hashed Vite assets (/assets/*) -> instant 0ms startup
+  if (url.origin === self.location.origin && url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // Network-first with 2.5s timeout for HTML navigation so slow networks don't blank-screen
   event.respondWith(
-    fetch(request)
-      .then((res) => {
+    Promise.race([
+      fetch(request).then((res) => {
         if (res && res.status === 200 && url.origin === self.location.origin) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
         }
         return res;
-      })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match("/")))
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2500))
+    ]).catch(() => caches.match(request).then((cached) => cached || caches.match("/")))
   );
 });

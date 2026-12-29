@@ -99,7 +99,14 @@ export default function App() {
       return DEFAULT_PROFILE;
     }
   });
-  const [jobs, setJobs] = useState([]);
+  const [jobs, setJobs] = useState(() => {
+    try {
+      const cached = localStorage.getItem("jobsaathi_cached_jobs");
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
   const [applications, setApplications] = useState(() => {
     try {
       const saved = localStorage.getItem("jobsaathi_apps");
@@ -167,8 +174,21 @@ export default function App() {
   const [showCodingModal, setShowCodingModal] = useState(false);
   const [showPracticeStudio, setShowPracticeStudio] = useState(false);
   const [showAllJobs, setShowAllJobs] = useState(false);
-  const [jobStats, setJobStats] = useState(null);
-  const [jobsLoading, setJobsLoading] = useState(true);
+  const [jobStats, setJobStats] = useState(() => {
+    try {
+      const cached = localStorage.getItem("jobsaathi_cached_stats");
+      return cached ? JSON.parse(cached) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [jobsLoading, setJobsLoading] = useState(() => {
+    try {
+      return !localStorage.getItem("jobsaathi_cached_jobs");
+    } catch {
+      return true;
+    }
+  });
   const [jobsError, setJobsError] = useState("");
   const [detailsJob, setDetailsJob] = useState(null);
   const [workModeFilter, setWorkModeFilter] = useState("All");
@@ -316,7 +336,11 @@ export default function App() {
         limit: 40
       });
       if (Array.isArray(res?.jobs)) {
-        setJobs(res.jobs.map(j => ({ ...j, postedAgo: j.postedDate || "Live" })));
+        const mapped = res.jobs.map(j => ({ ...j, postedAgo: j.postedDate || "Live" }));
+        setJobs(mapped);
+        if (!homeSearch.trim() && categoryFilter === "All Categories" && jobTypeFilter === "All" && workModeFilter === "All" && !verifiedOnly) {
+          try { localStorage.setItem("jobsaathi_cached_jobs", JSON.stringify(mapped.slice(0, 20))); } catch {}
+        }
       }
     } catch (err) {
       setJobsError(err.message || "Could not load live jobs.");
@@ -330,6 +354,7 @@ export default function App() {
       .then((s) => {
         if (s && typeof s.totalActiveJobs === "number") {
           setJobStats(s);
+          try { localStorage.setItem("jobsaathi_cached_stats", JSON.stringify(s)); } catch {}
         }
       })
       .catch(() => {});
