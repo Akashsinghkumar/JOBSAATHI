@@ -714,13 +714,54 @@ export default function App() {
     }
   };
 
+  // Require real user login for interactive features (tests, practice, mock interview, compiler, apply, resume)
+  const requireAuth = (onAuthed, reason = "Please login or create a free account to continue.") => {
+    if (!isLoggedIn) {
+      setAuthError("");
+      setAuthInfo(reason);
+      setAuthScreen("login");
+      return false;
+    }
+    if (typeof onAuthed === "function") onAuthed();
+    return true;
+  };
+
+  const startMockTest = (testKey) => {
+    requireAuth(() => {
+      setActiveTestKey(testKey);
+      setTestQuestionIdx(0);
+      setSelectedAnswerIdx(null);
+      setTestExplanationVisible(false);
+      setTestCorrectCount(0);
+      setTestSubmitted(false);
+    }, "Login or create a free account to solve mock tests and earn badges.");
+  };
+
+  const handleSignOut = () => {
+    setAuthToken("");
+    setIsLoggedIn(false);
+    setProfile(DEFAULT_PROFILE);
+    setApplications(INITIAL_APPLICATIONS);
+    setSavedJobIds([]);
+    try {
+      localStorage.removeItem("jobsaathi_profile");
+      localStorage.removeItem("jobsaathi_apps");
+      localStorage.removeItem("jobsaathi_saved");
+    } catch {
+      // ignore
+    }
+    setActivePush({ id: Date.now(), title: "Signed out", body: "You are now browsing in Guest mode.", time: "Just now" });
+  };
+
   // Open resume builder for specific job
   const handleOpenResumeBuilder = (job) => {
-    setActiveJob(job);
-    setResumeSummary(generateTailoredSummary(profile, job));
-    setCoverLetterText(generateCoverLetter(profile, job).fullText);
-    setIsResumeCustomizing(true);
-    setResumeTab("resume");
+    requireAuth(() => {
+      setActiveJob(job);
+      setResumeSummary(generateTailoredSummary(profile, job));
+      setCoverLetterText(generateCoverLetter(profile, job).fullText);
+      setIsResumeCustomizing(true);
+      setResumeTab("resume");
+    }, "Login or create a free account to tailor and download your resume.");
   };
 
   // Handle PDF/Resume printing layout
@@ -1101,21 +1142,21 @@ export default function App() {
               <span>My Profile Board</span>
             </button>
             <button
-              onClick={() => { setMockInterviewJob(null); setShowMockInterview(true); }}
+              onClick={() => requireAuth(() => { setMockInterviewJob(null); setShowMockInterview(true); }, "Login or create an account to start AI Mock Interview.")}
               className="desktop-sidebar-btn"
             >
               <Mic size={18} />
               <span>AI Mock Interview</span>
             </button>
             <button
-              onClick={() => setShowCodingModal(true)}
+              onClick={() => requireAuth(() => setShowCodingModal(true), "Login or create an account to use the Coding Compiler.")}
               className="desktop-sidebar-btn"
             >
               <Code2 size={18} />
               <span>Coding Compiler</span>
             </button>
             <button
-              onClick={() => setShowPracticeStudio(true)}
+              onClick={() => requireAuth(() => setShowPracticeStudio(true), "Login or create an account to start Practice Studio (40 Qs).")}
               className="desktop-sidebar-btn"
             >
               <Award size={18} />
@@ -1164,11 +1205,10 @@ export default function App() {
             <button
               onClick={() => {
                 if (isLoggedIn) {
-                  setAuthToken("");
-                  setIsLoggedIn(false);
-                  setActivePush({ id: Date.now(), title: "Signed out", body: "You have logged out.", time: "Just now" });
+                  handleSignOut();
                 } else {
                   setAuthError("");
+                  setAuthInfo("");
                   setAuthScreen("login");
                 }
               }}
@@ -1643,7 +1683,7 @@ export default function App() {
                                 <Eye size={11} /> Details
                               </button>
                               <button
-                                onClick={() => setPrepareJob(job)}
+                                onClick={() => requireAuth(() => setPrepareJob(job), "Login or create an account to prepare for this role.")}
                                 className="action-btn"
                                 style={{ background: "var(--primary-light)", border: "none", color: "var(--primary)", borderRadius: 999, padding: "6px 10px", fontSize: 10.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}
                               >
@@ -1862,7 +1902,7 @@ export default function App() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setShowPracticeStudio(true)}
+                      onClick={() => requireAuth(() => setShowPracticeStudio(true), "Login or create an account to start Practice Studio (40 Qs).")}
                       className="action-btn"
                       style={{ fontSize: 10.5, fontWeight: 700, color: "#FFFFFF", background: "#145943", border: "none", padding: "5px 10px", borderRadius: 999 }}
                     >
@@ -1876,14 +1916,7 @@ export default function App() {
                   <div style={{ display: "flex", gap: 8 }}>
                     <button
                       type="button"
-                      onClick={() => {
-                        setActiveTestKey("TCS");
-                        setTestQuestionIdx(0);
-                        setSelectedAnswerIdx(null);
-                        setTestExplanationVisible(false);
-                        setTestCorrectCount(0);
-                        setTestSubmitted(false);
-                      }}
+                      onClick={() => startMockTest("TCS")}
                       className="action-btn"
                       style={{ flex: 1, padding: "7px 0", borderRadius: 8, background: "var(--blue-light)", color: "var(--blue-dark)", border: "none", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
                     >
@@ -1891,14 +1924,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setActiveTestKey("Amazon");
-                        setTestQuestionIdx(0);
-                        setSelectedAnswerIdx(null);
-                        setTestExplanationVisible(false);
-                        setTestCorrectCount(0);
-                        setTestSubmitted(false);
-                      }}
+                      onClick={() => startMockTest("Amazon")}
                       className="action-btn"
                       style={{ flex: 1, padding: "7px 0", borderRadius: 8, background: "var(--primary-light)", color: "var(--primary)", border: "none", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
                     >
@@ -1906,14 +1932,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setActiveTestKey("Deloitte");
-                        setTestQuestionIdx(0);
-                        setSelectedAnswerIdx(null);
-                        setTestExplanationVisible(false);
-                        setTestCorrectCount(0);
-                        setTestSubmitted(false);
-                      }}
+                      onClick={() => startMockTest("Deloitte")}
                       className="action-btn"
                       style={{ flex: 1, padding: "7px 0", borderRadius: 8, background: "var(--teal-bg)", color: "var(--teal)", border: "none", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
                     >
@@ -2673,7 +2692,7 @@ export default function App() {
                     </h3>
                     <button
                       type="button"
-                      onClick={() => setShowPracticeStudio(true)}
+                      onClick={() => requireAuth(() => setShowPracticeStudio(true), "Login or create an account to start Practice Studio (40 Qs).")}
                       className="action-btn"
                       style={{ fontSize: 10.5, fontWeight: 700, color: "#FFFFFF", background: "#145943", border: "none", padding: "5px 11px", borderRadius: 999 }}
                     >
@@ -2708,14 +2727,7 @@ export default function App() {
                           ) : (
                             <button
                               type="button"
-                              onClick={() => {
-                                setActiveTestKey(test.key);
-                                setTestQuestionIdx(0);
-                                setSelectedAnswerIdx(null);
-                                setTestExplanationVisible(false);
-                                setTestCorrectCount(0);
-                                setTestSubmitted(false);
-                              }}
+                              onClick={() => startMockTest(test.key)}
                               className="action-btn"
                               style={{ border: "none", background: "var(--primary)", color: "#FFF", fontSize: 10.5, fontWeight: 800, padding: "6px 12px", borderRadius: 8, cursor: "pointer" }}
                             >
@@ -4230,8 +4242,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  setMockInterviewJob(null);
-                  setShowMockInterview(true);
+                  requireAuth(() => { setMockInterviewJob(null); setShowMockInterview(true); }, "Login or create an account to start AI Mock Interview.");
                 }}
                 className="desktop-sidebar-btn"
                 style={{ marginBottom: 4 }}
@@ -4244,7 +4255,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  setShowCodingModal(true);
+                  requireAuth(() => setShowCodingModal(true), "Login or create an account to use the Coding Compiler.");
                 }}
                 className="desktop-sidebar-btn"
                 style={{ marginBottom: 4 }}
@@ -4257,7 +4268,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  setShowPracticeStudio(true);
+                  requireAuth(() => setShowPracticeStudio(true), "Login or create an account to start Practice Studio (40 Qs).");
                 }}
                 className="desktop-sidebar-btn"
                 style={{ marginBottom: 8 }}
@@ -4271,11 +4282,10 @@ export default function App() {
                 onClick={() => {
                   setMobileMenuOpen(false);
                   if (isLoggedIn) {
-                    setAuthToken("");
-                    setIsLoggedIn(false);
-                    setActivePush({ id: Date.now(), title: "Signed out", body: "You have logged out.", time: "Just now" });
+                    handleSignOut();
                   } else {
                     setAuthError("");
+                    setAuthInfo("");
                     setAuthScreen("login");
                   }
                 }}
