@@ -67,18 +67,26 @@
   min-width: 0;
 }
 
-.ps-wordmark-badge {
-  background: transparent;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.ps-user-avatar,
+.ps-user-avatar-img {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
   flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.75);
 }
 
-.ps-wordmark-img {
-  height: 26px;
-  width: auto;
+.ps-user-avatar {
+  background: #FFFFFF;
+  color: #00A5AB;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.ps-user-avatar-img {
+  object-fit: cover;
   display: block;
 }
 
@@ -623,12 +631,14 @@
     display: inline;
     margin-left: 5px;
   }
-  .ps-wordmark-badge {
-    padding: 5px 10px;
-    border-radius: 8px;
+  .ps-user-avatar,
+  .ps-user-avatar-img {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
   }
-  .ps-wordmark-img {
-    height: 19px;
+  .ps-brand strong {
+    font-size: 15.5px;
   }
   .ps-timer small {
     display: none;

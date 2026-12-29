@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PRACTICE_STUDIO_DATA, evaluateCalculatorExpression } from "../data/practiceStudioData";
-import jobSaathiLogo from "../assets/JobSaathi.svg";
 import "./PracticeStudio.css";
 
 const STORAGE_KEY = "jobsaathi-practice-v1";
@@ -18,7 +17,9 @@ function createFreshState() {
   };
 }
 
-export default function PracticeStudio({ onExit }) {
+export default function PracticeStudio({ profile, onExit }) {
+  const userName = profile?.name?.trim() || "Guest User";
+  const userAvatar = profile?.avatar || profile?.photoUrl || "";
   const [state, setState] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -127,10 +128,17 @@ export default function PracticeStudio({ onExit }) {
     <div className="ps-root">
       <header className="ps-top">
         <div className="ps-brand">
-          <div className="ps-wordmark-badge">
-            <img src={jobSaathiLogo} alt="JobSaathi" className="ps-wordmark-img" />
+          {userAvatar ? (
+            <img src={userAvatar} alt={userName} className="ps-user-avatar-img" />
+          ) : (
+            <div className="ps-user-avatar" aria-hidden="true">
+              {userName.charAt(0).toUpperCase()}
+            </div>
+          )}
+          <div style={{ minWidth: 0 }}>
+            <strong>{userName}</strong>
+            <small>Practice Studio</small>
           </div>
-          <small>Practice Studio</small>
         </div>
 
         <div className="ps-exam-title">

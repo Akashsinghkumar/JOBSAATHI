@@ -3148,7 +3148,7 @@ export default function App() {
         )}
 
         {showPracticeStudio && (
-          <PracticeStudio onExit={() => setShowPracticeStudio(false)} />
+          <PracticeStudio profile={profile} onExit={() => setShowPracticeStudio(false)} />
         )}
 
         {/* ---------------------------------------------------------
