@@ -496,10 +496,9 @@ export default function App() {
   const handleSelectChatLang = (nextLang) => {
     setChatLang(nextLang);
     setChatLangManual(true);
-    setChatMessages(prev => [
-      ...prev,
-      { id: Date.now(), sender: "ai", text: getAiGreeting(nextLang, detectedLocalLang) }
-    ]);
+    setChatMessages(prev =>
+      prev.map(m => (m.id === 1 ? { ...m, text: getAiGreeting(nextLang, detectedLocalLang) } : m))
+    );
   };
 
   // Print Preview state
@@ -2169,52 +2168,31 @@ export default function App() {
                   Choose your preferred AI chat language ({detectedLocalLang ? `${detectedLocalLang.id} prioritized for your location, ` : ""}Hindi &amp; English universal).
                 </p>
 
-                {/* AI Chat Language Selector (Local priority + Universal Hindi/English + More) */}
-                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-                  {[
-                    ...(detectedLocalLang ? [{ id: detectedLocalLang.id, label: `${detectedLocalLang.label} ★ Local` }] : []),
-                    { id: "Hindi", label: "हिंदी (Hindi)" },
-                    { id: "English", label: "English" }
-                  ].map(opt => {
-                    const active = chatLang === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleSelectChatLang(opt.id)}
-                        style={{
-                          border: `1px solid ${active ? "#FFFFFF" : "rgba(255,255,255,0.35)"}`,
-                          background: active ? "#FFFFFF" : "rgba(255,255,255,0.14)",
-                          color: active ? "var(--primary)" : "#FFFFFF",
-                          borderRadius: 999,
-                          padding: "5px 11px",
-                          fontSize: 11,
-                          fontWeight: 700,
-                          cursor: "pointer"
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+                {/* Single AI Chat Language Dropdown (Local priority + Universal Hindi/English + Regional) */}
+                <div style={{ marginTop: 10 }}>
                   <select
-                    aria-label="More AI chat languages"
-                    value={REGION_LANGUAGES.some(r => r.id === chatLang) && chatLang !== detectedLocalLang?.id ? chatLang : ""}
-                    onChange={(e) => {
-                      if (e.target.value) handleSelectChatLang(e.target.value);
-                    }}
+                    aria-label="Select AI chat language"
+                    value={chatLang}
+                    onChange={(e) => handleSelectChatLang(e.target.value)}
                     style={{
-                      border: "1px solid rgba(255,255,255,0.35)",
-                      background: "rgba(255,255,255,0.14)",
-                      color: "#FFFFFF",
+                      border: "1px solid rgba(255,255,255,0.45)",
+                      background: "#FFFFFF",
+                      color: "var(--primary)",
                       borderRadius: 999,
-                      padding: "4px 10px",
-                      fontSize: 11,
+                      padding: "6px 14px",
+                      fontSize: 12,
                       fontWeight: 700,
-                      cursor: "pointer"
+                      cursor: "pointer",
+                      maxWidth: "100%"
                     }}
                   >
-                    <option value="" style={{ color: "#111827" }}>More Languages</option>
+                    {detectedLocalLang && (
+                      <option value={detectedLocalLang.id} style={{ color: "#111827" }}>
+                        {detectedLocalLang.label} ★ Local
+                      </option>
+                    )}
+                    <option value="Hindi" style={{ color: "#111827" }}>हिंदी (Hindi)</option>
+                    <option value="English" style={{ color: "#111827" }}>English</option>
                     {REGION_LANGUAGES.filter(r => r.id !== detectedLocalLang?.id).map(r => (
                       <option key={r.id} value={r.id} style={{ color: "#111827" }}>
                         {r.label}
