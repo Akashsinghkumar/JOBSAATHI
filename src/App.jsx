@@ -540,58 +540,140 @@ export default function App() {
   const [autoSpeak, setAutoSpeak] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState(null);
   const recognitionRef = useRef(null);
+  const utteranceRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+    }
+  }, []);
 
   const speakText = (text, msgId = null) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setActivePush({ id: Date.now(), title: "TTS Unavailable", body: "Text-to-Speech is not supported on this browser.", time: "Just now" });
       return;
     }
-    window.speechSynthesis.cancel();
+    const synth = window.speechSynthesis;
     if (speakingMsgId && speakingMsgId === msgId) {
+      synth.cancel();
       setSpeakingMsgId(null);
       return;
     }
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = LANG_BCP47[chatLang] || "en-IN";
-    utter.onend = () => setSpeakingMsgId(null);
-    utter.onerror = () => setSpeakingMsgId(null);
+    synth.cancel();
     setSpeakingMsgId(msgId);
-    window.speechSynthesis.speak(utter);
+
+    const startSpeak = () => {
+      const cleanText = String(text || "").replace(/[*_`#]/g, "").trim();
+      if (!cleanText) {
+        setSpeakingMsgId(null);
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(cleanText);
+      const targetLang = LANG_BCP47[chatLang] || "en-IN";
+      const prefix = targetLang.split("-")[0].toLowerCase();
+      const voices = synth.getVoices();
+      const matchedVoice =
+        voices.find(v => v.lang?.toLowerCase() === targetLang.toLowerCase()) ||
+        voices.find(v => v.lang?.toLowerCase().startsWith(prefix)) ||
+        voices.find(v => v.lang?.toLowerCase().startsWith("en-in")) ||
+        voices.find(v => v.lang?.toLowerCase().startsWith("en")) ||
+        voices[0];
+      if (matchedVoice) {
+        utter.voice = matchedVoice;
+        utter.lang = matchedVoice.lang;
+      } else {
+        utter.lang = targetLang;
+      }
+      utter.volume = 1;
+      utter.rate = 1;
+      utter.pitch = 1;
+      utter.onend = () => setSpeakingMsgId(null);
+      utter.onerror = () => setSpeakingMsgId(null);
+      utteranceRef.current = utter;
+      synth.resume();
+      synth.speak(utter);
+    };
+
+    // Delay slightly after cancel() to avoid Chromium speechSynthesis silent-drop bug
+    setTimeout(startSpeak, 80);
   };
 
-  const toggleSpeechToText = () => {
+  const toggleSpeechToText = async () => {
     if (typeof window === "undefined") return;
+    if (isListening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      setIsListening(false);
+      return;
+    }
+
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       setActivePush({
         id: Date.now(),
         title: "Voice Input Unavailable",
-        body: "Speech-to-Text works in Chrome, Edge, and Android WebView.",
+        body: "Speech-to-Text works in Google Chrome, Edge, and Android.",
         time: "Just now"
       });
       return;
     }
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(false);
-      return;
+
+    if (navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach(t => t.stop());
+      } catch {
+        setActivePush({
+          id: Date.now(),
+          title: "Microphone Permission Needed",
+          body: "Please allow microphone access in your browser/phone settings to use voice input.",
+          time: "Just now"
+        });
+        return;
+      }
     }
-    const rec = new SpeechRec();
-    rec.lang = LANG_BCP47[chatLang] || "en-IN";
-    rec.interimResults = true;
-    rec.continuous = false;
-    rec.onresult = (event) => {
-      const transcript = Array.from(event.results)
-        .map(r => r[0]?.transcript || "")
-        .join(" ")
-        .trim();
-      if (transcript) setChatInput(transcript);
-    };
-    rec.onerror = () => setIsListening(false);
-    rec.onend = () => setIsListening(false);
-    recognitionRef.current = rec;
-    setIsListening(true);
-    rec.start();
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = LANG_BCP47[chatLang] || "en-IN";
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.maxAlternatives = 1;
+      rec.onresult = (event) => {
+        const transcript = Array.from(event.results)
+          .map(r => r[0]?.transcript || "")
+          .join(" ")
+          .trim();
+        if (transcript) setChatInput(transcript);
+      };
+      rec.onerror = (ev) => {
+        setIsListening(false);
+        const errCode = ev?.error || "";
+        if (errCode === "aborted" || errCode === "no-speech") return;
+        const msg =
+          errCode === "not-allowed" || errCode === "service-not-allowed"
+            ? "Microphone permission denied. Please allow mic access."
+            : errCode === "network"
+            ? "Voice recognition service is blocked in this browser (Brave blocks Google speech servers; use Google Chrome or Edge)."
+            : `Voice input error: ${errCode || "unavailable"}`;
+        setActivePush({ id: Date.now(), title: "Voice Input Notice", body: msg, time: "Just now" });
+      };
+      rec.onend = () => setIsListening(false);
+      recognitionRef.current = rec;
+      setIsListening(true);
+      rec.start();
+    } catch {
+      setIsListening(false);
+      setActivePush({
+        id: Date.now(),
+        title: "Voice Input Failed",
+        body: "Could not start speech recognition on this device.",
+        time: "Just now"
+      });
+    }
   };
 
   useEffect(() => {
