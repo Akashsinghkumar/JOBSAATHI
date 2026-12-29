@@ -993,14 +993,30 @@ app.post("/api/ai/chat", async (c) => {
 });
 
 // ---------------------------------------------------------
-// 8. Cloudflare R2 Resume Storage (Upload, Download, Delete)
+// 8. Resume Storage (Cloudflare R2 primary, Neon DB fallback)
 // ---------------------------------------------------------
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8Array(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
 app.post("/api/resume/upload", async (c) => {
   const authUser = await getAuthUser(c);
-  if (!authUser) return c.json({ error: "Please log in to upload your resume to Cloudflare R2." }, 401);
-  if (!c.env.RESUMES_BUCKET) {
-    return c.json({ error: "R2 bucket (RESUMES_BUCKET) is not bound yet." }, 503);
-  }
+  if (!authUser) return c.json({ error: "Please log in to upload your resume." }, 401);
   try {
     const formData = await c.req.formData();
     const file = formData.get("file");
@@ -1014,23 +1030,34 @@ app.post("/api/resume/upload", async (c) => {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const key = `resumes/user-${authUser.sub}/${Date.now()}-${safeName}`;
     const sql = getSql(c.env);
+    const buffer = await file.arrayBuffer();
+    const mime = file.type || "application/pdf";
 
-    // Delete previous resume from R2 if one exists
-    const prev = await sql`SELECT resume_key FROM users WHERE id = ${authUser.sub} LIMIT 1`;
-    if (prev.length && prev[0].resume_key) {
-      await c.env.RESUMES_BUCKET.delete(prev[0].resume_key).catch(() => {});
+    if (c.env.RESUMES_BUCKET) {
+      // Delete previous resume from R2 if one exists
+      const prev = await sql`SELECT resume_key FROM users WHERE id = ${authUser.sub} LIMIT 1`;
+      if (prev.length && prev[0].resume_key) {
+        await c.env.RESUMES_BUCKET.delete(prev[0].resume_key).catch(() => {});
+      }
+
+      await c.env.RESUMES_BUCKET.put(key, buffer, {
+        httpMetadata: { contentType: mime }
+      });
+
+      await sql`
+        UPDATE users SET resume_key = ${key}, resume_name = ${file.name}, resume_data = '', resume_mime = ${mime}
+        WHERE id = ${authUser.sub}
+      `;
+      return c.json({ ok: true, resumeKey: key, resumeName: file.name, storage: "r2" }, 201);
     }
 
-    await c.env.RESUMES_BUCKET.put(key, await file.arrayBuffer(), {
-      httpMetadata: { contentType: file.type || "application/pdf" }
-    });
-
+    // Fallback: store base64 in Neon PostgreSQL when R2 is not bound yet
+    const base64 = arrayBufferToBase64(buffer);
     await sql`
-      UPDATE users SET resume_key = ${key}, resume_name = ${file.name}
+      UPDATE users SET resume_key = ${`db:${key}`}, resume_name = ${file.name}, resume_data = ${base64}, resume_mime = ${mime}
       WHERE id = ${authUser.sub}
     `;
-
-    return c.json({ ok: true, resumeKey: key, resumeName: file.name }, 201);
+    return c.json({ ok: true, resumeKey: `db:${key}`, resumeName: file.name, storage: "neon" }, 201);
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
@@ -1039,14 +1066,25 @@ app.post("/api/resume/upload", async (c) => {
 app.get("/api/resume/download", async (c) => {
   const authUser = await getAuthUser(c);
   if (!authUser) return c.json({ error: "Unauthorized" }, 401);
-  if (!c.env.RESUMES_BUCKET) {
-    return c.json({ error: "R2 bucket is not bound." }, 503);
-  }
   const sql = getSql(c.env);
-  const rows = await sql`SELECT resume_key, resume_name FROM users WHERE id = ${authUser.sub} LIMIT 1`;
+  const rows = await sql`SELECT resume_key, resume_name, resume_data, resume_mime FROM users WHERE id = ${authUser.sub} LIMIT 1`;
   if (!rows.length || !rows[0].resume_key) {
     return c.json({ error: "No resume uploaded yet." }, 404);
   }
+
+  if (rows[0].resume_key.startsWith("db:") || !c.env.RESUMES_BUCKET) {
+    if (!rows[0].resume_data) {
+      return c.json({ error: "Resume file not found." }, 404);
+    }
+    const bytes = base64ToUint8Array(rows[0].resume_data);
+    return new Response(bytes, {
+      headers: {
+        "Content-Type": rows[0].resume_mime || "application/pdf",
+        "Content-Disposition": `inline; filename="${rows[0].resume_name || "resume.pdf"}"`
+      }
+    });
+  }
+
   const object = await c.env.RESUMES_BUCKET.get(rows[0].resume_key);
   if (!object) {
     return c.json({ error: "Resume file not found in R2." }, 404);
@@ -1062,10 +1100,10 @@ app.delete("/api/resume", async (c) => {
   if (!authUser) return c.json({ error: "Unauthorized" }, 401);
   const sql = getSql(c.env);
   const rows = await sql`SELECT resume_key FROM users WHERE id = ${authUser.sub} LIMIT 1`;
-  if (rows.length && rows[0].resume_key && c.env.RESUMES_BUCKET) {
+  if (rows.length && rows[0].resume_key && !rows[0].resume_key.startsWith("db:") && c.env.RESUMES_BUCKET) {
     await c.env.RESUMES_BUCKET.delete(rows[0].resume_key).catch(() => {});
   }
-  await sql`UPDATE users SET resume_key = '', resume_name = '' WHERE id = ${authUser.sub}`;
+  await sql`UPDATE users SET resume_key = '', resume_name = '', resume_data = '', resume_mime = '' WHERE id = ${authUser.sub}`;
   return c.json({ ok: true });
 });
 
