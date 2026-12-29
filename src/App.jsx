@@ -2501,11 +2501,19 @@ export default function App() {
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                     <button
-                      onClick={() => setAuthScreen("login")}
+                      onClick={() => {
+                        if (isLoggedIn) {
+                          handleSignOut();
+                        } else {
+                          setAuthError("");
+                          setAuthInfo("");
+                          setAuthScreen("login");
+                        }
+                      }}
                       className="action-btn"
                       style={{ background: "rgba(255,255,255,0.18)", border: "none", borderRadius: 999, padding: "5px 12px", color: "#FFFFFF", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
                     >
-                      {isLoggedIn ? "Account" : "Login / Register"}
+                      {isLoggedIn ? "Sign Out" : "Login / Register"}
                     </button>
                     <button
                       type="button"
