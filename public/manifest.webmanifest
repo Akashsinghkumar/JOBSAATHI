@@ -7,7 +7,7 @@
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#F7FAFA",
-  "theme_color": "#00A5AB",
+  "theme_color": "#00A1AB",
   "icons": [
     {
       "src": "/icon-192.png",
@@ -20,11 +20,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
-    },
-    {
-      "src": "/JobSaathi.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
     }
   ]
 }
