@@ -2157,8 +2157,9 @@ export default function App() {
             <div className="saathi-container">
               <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "max(16px, env(safe-area-inset-top, 16px)) 20px 18px", borderBottomLeftRadius: 24, borderBottomRightRadius: 24 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                  <h1 style={{ fontSize: 20, fontWeight: 800, color: "#FFFFFF", margin: 0, fontFamily: "var(--font-heading)", display: "flex", alignItems: "center", gap: 8 }}>
-                    <Bot size={22} color="#FFF" /> Saathi AI
+                  <h1 style={{ fontSize: 20, fontWeight: 800, color: "#FFFFFF", margin: 0, fontFamily: "var(--font-heading)", display: "flex", alignItems: "center", gap: 10 }}>
+                    <img src="/saathi-avatar.svg" alt="Saathi AI" style={{ width: 38, height: 38, borderRadius: 999, border: "2px solid rgba(255,255,255,0.85)", background: "#008B87", flexShrink: 0 }} />
+                    <span>Saathi AI</span>
                   </h1>
                   <span style={{ fontSize: 10.5, fontWeight: 700, color: "rgba(255,255,255,0.9)", background: "rgba(255,255,255,0.16)", padding: "4px 10px", borderRadius: 999 }}>
                     {profile.location || "India"}
@@ -2207,19 +2208,22 @@ export default function App() {
                 {chatMessages.map(msg => (
                   <div key={msg.id} style={{ display: "flex", justifyContent: msg.sender === "user" ? "flex-end" : "flex-start" }}>
                     {msg.sender === "ai" && (
-                      <div style={{ width: 28, height: 28, borderRadius: 99, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", marginRight: 8, flexShrink: 0 }}>
-                        <Bot size={14} color="var(--primary)" />
-                      </div>
+                      <img
+                        src="/saathi-avatar.svg"
+                        alt="Saathi AI"
+                        style={{ width: 32, height: 32, borderRadius: 999, marginRight: 8, flexShrink: 0, border: "1.5px solid #CCF2F0", background: "#00A5AB" }}
+                      />
                     )}
                     <div style={{ 
                       maxWidth: "75%", 
-                      background: msg.sender === "user" ? "var(--primary)" : "white",
-                      color: msg.sender === "user" ? "white" : "var(--text-main)",
-                      borderRadius: 16,
-                      padding: "10px 14px",
+                      background: msg.sender === "user" ? "var(--primary)" : "linear-gradient(135deg, #009793 0%, #007F7B 100%)",
+                      color: "#FFFFFF",
+                      borderRadius: 20,
+                      padding: "10px 16px",
                       fontSize: 12.5,
+                      fontWeight: 500,
                       lineHeight: 1.45,
-                      boxShadow: msg.sender === "ai" ? "var(--shadow-sm)" : "none"
+                      boxShadow: "0 2px 8px rgba(0, 165, 171, 0.2)"
                     }}>
                       {msg.text}
                       
@@ -2227,7 +2231,7 @@ export default function App() {
                         <button
                           onClick={() => handleOpenResumeBuilder(msg.jobLink)}
                           className="action-btn"
-                          style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10, padding: "8px 12px", borderRadius: 10, background: "var(--primary-light)", color: "var(--primary)", border: "none", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                          style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10, padding: "8px 12px", borderRadius: 12, background: "#FFFFFF", color: "var(--primary)", border: "none", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
                         >
                           <FileText size={12} /> Tailor Resume for {msg.jobLink.company}
                         </button>
