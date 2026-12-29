@@ -445,12 +445,13 @@ app.post("/api/auth/change-password", async (c) => {
 // Google OAuth 2.0 Direct Login
 app.get("/api/auth/google", (c) => {
   const origin = new URL(c.req.url).origin;
-  if (!c.env.GOOGLE_CLIENT_ID) {
+  const googleClientId = c.env.GOOGLE_CLIENT_ID || c.env.GOOGAL_CLIENT_ID;
+  if (!googleClientId) {
     return c.redirect(`${origin}/?authError=${encodeURIComponent("Google OAuth is not configured yet (set GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET).")}`);
   }
   const redirectUri = `${origin}/api/auth/google/callback`;
   const params = new URLSearchParams({
-    client_id: c.env.GOOGLE_CLIENT_ID,
+    client_id: googleClientId,
     redirect_uri: redirectUri,
     response_type: "code",
     scope: "openid email profile",
@@ -468,7 +469,9 @@ app.get("/api/auth/google/callback", async (c) => {
     if (errParam || !code) {
       return c.redirect(`${origin}/?authError=${encodeURIComponent(errParam || "Google sign-in was cancelled.")}`);
     }
-    if (!c.env.GOOGLE_CLIENT_ID || !c.env.GOOGLE_CLIENT_SECRET) {
+    const googleClientId = c.env.GOOGLE_CLIENT_ID || c.env.GOOGAL_CLIENT_ID;
+    const googleClientSecret = c.env.GOOGLE_CLIENT_SECRET || c.env.GOOGAL_CLIENT_SECRET;
+    if (!googleClientId || !googleClientSecret) {
       return c.redirect(`${origin}/?authError=${encodeURIComponent("Google OAuth secrets are not configured.")}`);
     }
 
@@ -477,8 +480,8 @@ app.get("/api/auth/google/callback", async (c) => {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code,
-        client_id: c.env.GOOGLE_CLIENT_ID,
-        client_secret: c.env.GOOGLE_CLIENT_SECRET,
+        client_id: googleClientId,
+        client_secret: googleClientSecret,
         redirect_uri: `${origin}/api/auth/google/callback`,
         grant_type: "authorization_code"
       })
