@@ -213,12 +213,15 @@ export default function App() {
       }
       return;
     }
-    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+    const ua = navigator.userAgent || "";
+    const isIos =
+      /iphone|ipad|ipod/i.test(ua) ||
+      (/macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
     if (isIos) {
       setActivePush({
         id: Date.now(),
-        title: "Install JobSaathi App",
-        body: "Safari me niche Share icon (□↑) dabakar 'Add to Home Screen' par tap karein.",
+        title: "Install JobSaathi on iPhone / iPad",
+        body: "iOS par .apk install nahi hota. Safari me niche Share icon (□↑) dabakar 'Add to Home Screen' -> 'Add' par tap karein.",
         time: "Just now"
       });
       return;
