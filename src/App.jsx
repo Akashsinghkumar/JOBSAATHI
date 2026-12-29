@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Bell,
   Menu,
@@ -43,7 +43,10 @@ import {
   EyeOff,
   Phone,
   Code2,
-  Share2
+  Share2,
+  Volume2,
+  VolumeX,
+  MicOff
 } from "lucide-react";
 
 import { SUGGESTED_COURSES } from "./data/courses";
@@ -77,6 +80,21 @@ const REGION_LANGUAGES = [
   { keys: ["odisha", "bhubaneswar", "cuttack", "rourkela", "puri"], id: "Odia", label: "ଓଡ଼ିଆ (Odia)", greet: "ନମସ୍କାର! ମୁଁ ଆପଣଙ୍କ JobSaathi AI। ଚାକିରି, ଦକ୍ଷତା କିମ୍ବା ରେଜ୍ୟୁମେ ବିଷୟରେ ପଚାରନ୍ତୁ।" },
   { keys: ["assam", "guwahati", "silchar", "dibrugarh"], id: "Assamese", label: "অসমীয়া (Assamese)", greet: "নমস্কাৰ! মই আপোনাৰ JobSaathi AI। চাকৰি, দক্ষতা বা ৰিজিউমৰ বিষয়ে সোধক।" }
 ];
+
+const LANG_BCP47 = {
+  Hindi: "hi-IN",
+  English: "en-IN",
+  Malayalam: "ml-IN",
+  Telugu: "te-IN",
+  Tamil: "ta-IN",
+  Kannada: "kn-IN",
+  Marathi: "mr-IN",
+  Bengali: "bn-IN",
+  Gujarati: "gu-IN",
+  Punjabi: "pa-IN",
+  Odia: "or-IN",
+  Assamese: "as-IN"
+};
 
 function getLocalLanguageForLocation(location = "") {
   const loc = String(location || "").toLowerCase();
@@ -484,6 +502,63 @@ export default function App() {
     { id: 1, sender: "ai", text: getAiGreeting(detectedLocalLang?.id || "Hindi", detectedLocalLang) }
   ]);
   const [chatInput, setChatInput] = useState("");
+  const [isListening, setIsListening] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState(null);
+  const recognitionRef = useRef(null);
+
+  const speakText = (text, msgId = null) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setActivePush({ id: Date.now(), title: "TTS Unavailable", body: "Text-to-Speech is not supported on this browser.", time: "Just now" });
+      return;
+    }
+    window.speechSynthesis.cancel();
+    if (speakingMsgId && speakingMsgId === msgId) {
+      setSpeakingMsgId(null);
+      return;
+    }
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = LANG_BCP47[chatLang] || "en-IN";
+    utter.onend = () => setSpeakingMsgId(null);
+    utter.onerror = () => setSpeakingMsgId(null);
+    setSpeakingMsgId(msgId);
+    window.speechSynthesis.speak(utter);
+  };
+
+  const toggleSpeechToText = () => {
+    if (typeof window === "undefined") return;
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setActivePush({
+        id: Date.now(),
+        title: "Voice Input Unavailable",
+        body: "Speech-to-Text works in Chrome, Edge, and Android WebView.",
+        time: "Just now"
+      });
+      return;
+    }
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = LANG_BCP47[chatLang] || "en-IN";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .map(r => r[0]?.transcript || "")
+        .join(" ")
+        .trim();
+      if (transcript) setChatInput(transcript);
+    };
+    rec.onerror = () => setIsListening(false);
+    rec.onend = () => setIsListening(false);
+    recognitionRef.current = rec;
+    setIsListening(true);
+    rec.start();
+  };
 
   useEffect(() => {
     if (!chatLangManual && detectedLocalLang && chatLang !== detectedLocalLang.id) {
@@ -732,7 +807,9 @@ export default function App() {
       const profileSummary = `Name: ${profile.name}, Location: ${profile.location}, Skills: ${profile.skills.join(", ")}`;
       const aiRes = await api.aiChat(query, profileSummary, chatLang);
       if (aiRes?.mode === "openai" && aiRes?.reply) {
-        setChatMessages(prev => [...prev, { id: Date.now() + 1, sender: "ai", text: aiRes.reply }]);
+        const replyId = Date.now() + 1;
+        setChatMessages(prev => [...prev, { id: replyId, sender: "ai", text: aiRes.reply }]);
+        if (autoSpeak) speakText(aiRes.reply, replyId);
         return;
       }
     } catch {
@@ -785,13 +862,15 @@ export default function App() {
       }
     }
 
+    const replyId = Date.now() + 1;
     setChatMessages(prev => [...prev, {
-      id: Date.now() + 1,
+      id: replyId,
       sender: "ai",
       text: aiText,
       action: hasAction,
       jobLink: jobToLink
     }]);
+    if (autoSpeak) speakText(aiText, replyId);
   };
 
   return (
@@ -2169,8 +2248,8 @@ export default function App() {
                   Choose your preferred AI chat language ({detectedLocalLang ? `${detectedLocalLang.id} prioritized for your location, ` : ""}Hindi &amp; English universal).
                 </p>
 
-                {/* Single AI Chat Language Dropdown (Local priority + Universal Hindi/English + Regional) */}
-                <div style={{ marginTop: 10 }}>
+                {/* Single AI Chat Language Dropdown + Auto-Speak Toggle */}
+                <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <select
                     aria-label="Select AI chat language"
                     value={chatLang}
@@ -2200,6 +2279,34 @@ export default function App() {
                       </option>
                     ))}
                   </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !autoSpeak;
+                      setAutoSpeak(next);
+                      if (!next && "speechSynthesis" in window) {
+                        window.speechSynthesis.cancel();
+                        setSpeakingMsgId(null);
+                      }
+                    }}
+                    style={{
+                      border: "1px solid rgba(255,255,255,0.45)",
+                      background: autoSpeak ? "#FFFFFF" : "rgba(255,255,255,0.16)",
+                      color: autoSpeak ? "var(--primary)" : "#FFFFFF",
+                      borderRadius: 999,
+                      padding: "6px 12px",
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      cursor: "pointer"
+                    }}
+                    title="Toggle automatic Text-to-Speech for AI replies"
+                  >
+                    {autoSpeak ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                    <span>{autoSpeak ? "Voice On" : "Voice Off"}</span>
+                  </button>
                 </div>
               </div>
 
@@ -2226,6 +2333,32 @@ export default function App() {
                       boxShadow: "0 2px 8px rgba(0, 165, 171, 0.2)"
                     }}>
                       {msg.text}
+
+                      {msg.sender === "ai" && (
+                        <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            onClick={() => speakText(msg.text, msg.id)}
+                            style={{
+                              background: "rgba(255,255,255,0.18)",
+                              color: "#FFFFFF",
+                              border: "1px solid rgba(255,255,255,0.28)",
+                              borderRadius: 999,
+                              padding: "3px 9px",
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 4,
+                              cursor: "pointer"
+                            }}
+                            title={speakingMsgId === msg.id ? "Stop speaking" : "Listen (Text-to-Speech)"}
+                          >
+                            {speakingMsgId === msg.id ? <VolumeX size={11} /> : <Volume2 size={11} />}
+                            <span>{speakingMsgId === msg.id ? "Stop" : "Listen"}</span>
+                          </button>
+                        </div>
+                      )}
                       
                       {msg.action && msg.jobLink && (
                         <button
@@ -2263,14 +2396,20 @@ export default function App() {
                 <div style={{ background: "white", padding: "6px 6px 6px 14px", borderRadius: 99, display: "flex", alignItems: "center", gap: 10, boxShadow: "var(--shadow-lg)" }}>
                   <input 
                     type="text" 
-                    placeholder={`Ask Saathi in ${chatLang}...`}
+                    placeholder={isListening ? `Listening in ${chatLang}...` : `Ask Saathi in ${chatLang}...`}
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleSendChatMessage()}
                     style={{ border: "none", outline: "none", fontSize: 13, flex: 1, color: "var(--text-main)" }}
                   />
-                  <button style={{ width: 34, height: 34, borderRadius: 99, background: "var(--border-color)", border: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-                    <Mic size={14} color="var(--text-faint)" />
+                  <button
+                    type="button"
+                    onClick={toggleSpeechToText}
+                    title={isListening ? "Stop listening" : "Speak (Speech-to-Text)"}
+                    aria-label="Speech to text"
+                    style={{ width: 34, height: 34, borderRadius: 99, background: isListening ? "#FEE2E2" : "var(--border-color)", border: isListening ? "1px solid #EF4444" : "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                  >
+                    {isListening ? <MicOff size={14} color="#DC2626" /> : <Mic size={14} color="var(--primary)" />}
                   </button>
                   <button 
                     onClick={() => handleSendChatMessage()}
