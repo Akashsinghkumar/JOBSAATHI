@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   resume_name TEXT DEFAULT '',
   resume_data TEXT DEFAULT '',
   resume_mime TEXT DEFAULT '',
+  avatar TEXT DEFAULT '',
   email_verified BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );

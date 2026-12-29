@@ -422,6 +422,7 @@ export default function App() {
       if (oauthToken) {
         setAuthToken(oauthToken);
         setIsLoggedIn(true);
+        setScreen("board");
         window.history.replaceState({}, "", window.location.pathname);
       } else if (oauthErr) {
         setAuthError(oauthErr);
@@ -1208,8 +1209,12 @@ export default function App() {
               onClick={() => { setIsResumeCustomizing(false); setScreen("board"); }}
               style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px", borderRadius: 14, background: "rgba(255,255,255,0.14)", cursor: "pointer" }}
             >
-              <div style={{ width: 36, height: 36, borderRadius: 999, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 800, color: "var(--primary)", flexShrink: 0 }}>
-                {profile.name.charAt(0)}
+              <div style={{ width: 36, height: 36, borderRadius: 999, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 800, color: "var(--primary)", flexShrink: 0, overflow: "hidden" }}>
+                {profile.avatar ? (
+                  <img src={profile.avatar} alt={profile.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                ) : (
+                  profile.name.charAt(0)
+                )}
               </div>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: "#FFF", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{profile.name}</div>
@@ -2530,8 +2535,12 @@ export default function App() {
               {/* Profile details card cleanly below header */}
               <div className="section-pad">
                 <div style={{ background: "#FFF", borderRadius: 16, padding: 16, border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)", display: "flex", alignItems: "center", gap: 14 }}>
-                  <div style={{ width: 50, height: 50, borderRadius: 999, background: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800, color: "#FFFFFF", flexShrink: 0 }}>
-                    {profile.name.charAt(0)}
+                  <div style={{ width: 50, height: 50, borderRadius: 999, background: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800, color: "#FFFFFF", flexShrink: 0, overflow: "hidden" }}>
+                    {profile.avatar ? (
+                      <img src={profile.avatar} alt={profile.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    ) : (
+                      profile.name.charAt(0)
+                    )}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <h3 style={{ fontSize: 15.5, fontWeight: 800, color: "var(--text-main)", margin: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -3594,12 +3603,17 @@ export default function App() {
                   setShowSettingsModal(false);
                   if (getAuthToken()) {
                     try {
-                      await api.updateProfile({ name: updated.name, location: updated.location });
+                      await api.updateProfile({
+                        name: updated.name,
+                        phone: updated.phone,
+                        location: updated.location,
+                        education: updated.education
+                      });
                     } catch {
                       // saved locally
                     }
                   }
-                  setActivePush({ id: Date.now(), title: "Settings saved", body: "Your profile details have been updated.", time: "Just now" });
+                  setActivePush({ id: Date.now(), title: "Profile saved", body: "Your profile details are saved to your account.", time: "Just now" });
                 }}
                 style={{ flex: 1, overflowY: "auto", padding: 18, display: "flex", flexDirection: "column", gap: 10 }}
               >
@@ -3752,6 +3766,7 @@ export default function App() {
                           setPhoneOtpStep("request");
                           setPhoneOtpCode("");
                           setAuthScreen(null);
+                          setScreen("board");
                           setActivePush({ id: Date.now(), title: "Logged in via Phone OTP", body: `Welcome ${res.user?.name || "to JobSaathi"}!`, time: "Just now" });
                         }
                       } catch (err) {
@@ -3777,6 +3792,7 @@ export default function App() {
                         });
                         setVerifyCode("");
                         setAuthScreen(null);
+                        setScreen("board");
                       } catch (err) {
                         setAuthError(err.message || "Invalid verification code.");
                       } finally {
@@ -3861,6 +3877,7 @@ export default function App() {
                           time: "Just now"
                         });
                         setAuthScreen(null);
+                        setScreen("board");
                       }
                     } catch (err) {
                       const isNetworkError = err instanceof TypeError || /failed to fetch|network/i.test(err.message);

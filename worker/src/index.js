@@ -255,7 +255,7 @@ app.post("/api/auth/login", async (c) => {
     const identifier = email.trim().toLowerCase();
     const sql = getSql(c.env);
     const rows = await sql`
-      SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified", password_hash
+      SELECT id, name, email, phone, location, avatar, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified", password_hash
       FROM users
       WHERE LOWER(email) = ${identifier} OR phone = ${email.trim()}
       LIMIT 1
@@ -280,7 +280,7 @@ app.get("/api/auth/me", async (c) => {
   if (!authUser) return c.json({ error: "Unauthorized" }, 401);
   const sql = getSql(c.env);
   const users = await sql`
-    SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
+    SELECT id, name, email, phone, location, avatar, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
     FROM users WHERE id = ${authUser.sub} LIMIT 1
   `;
   if (!users.length) return c.json({ error: "User not found" }, 404);
@@ -502,13 +502,15 @@ app.get("/api/auth/google/callback", async (c) => {
     const sql = getSql(c.env);
     const email = profile.email.trim().toLowerCase();
     const name = (profile.name || email.split("@")[0]).trim();
+    const picture = profile.picture || "";
     const placeholderHash = await hashPassword(`google-oauth-${crypto.randomUUID()}`);
 
     const rows = await sql`
-      INSERT INTO users (name, email, phone, location, password_hash, education, skills, email_verified)
-      VALUES (${name}, ${email}, '', 'India', ${placeholderHash}, '{}'::jsonb, '[]'::jsonb, TRUE)
+      INSERT INTO users (name, email, phone, location, avatar, password_hash, education, skills, email_verified)
+      VALUES (${name}, ${email}, '', 'India', ${picture}, ${placeholderHash}, '{}'::jsonb, '[]'::jsonb, TRUE)
       ON CONFLICT (email) DO UPDATE SET
         name = COALESCE(NULLIF(users.name, ''), EXCLUDED.name),
+        avatar = COALESCE(NULLIF(users.avatar, ''), EXCLUDED.avatar),
         email_verified = TRUE
       RETURNING id, email
     `;
@@ -654,7 +656,7 @@ app.post("/api/auth/phone/verify-otp", async (c) => {
     await sql`UPDATE phone_otps SET used = TRUE WHERE id = ${otps[0].id}`;
 
     let users = await sql`
-      SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
+      SELECT id, name, email, phone, location, avatar, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
       FROM users
       WHERE phone = ${digits} OR phone = ${digits.slice(-10)}
       LIMIT 1
@@ -667,7 +669,7 @@ app.post("/api/auth/phone/verify-otp", async (c) => {
         INSERT INTO users (name, email, phone, location, password_hash, education, skills, email_verified)
         VALUES (${displayName}, ${placeholderEmail}, ${digits}, 'India', ${placeholderHash}, '{}'::jsonb, '[]'::jsonb, TRUE)
         ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone
-        RETURNING id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
+        RETURNING id, name, email, phone, location, avatar, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
       `;
     }
     const user = users[0];
@@ -686,7 +688,7 @@ app.get("/api/profile", async (c) => {
   if (!authUser) return c.json({ error: "Unauthorized" }, 401);
   const sql = getSql(c.env);
   const rows = await sql`
-    SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
+    SELECT id, name, email, phone, location, avatar, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
     FROM users WHERE id = ${authUser.sub} LIMIT 1
   `;
   return rows.length ? c.json({ user: rows[0] }) : c.json({ error: "User not found" }, 404);
@@ -703,10 +705,13 @@ app.put("/api/profile", async (c) => {
       name = COALESCE(${body.name ?? null}, name),
       phone = COALESCE(${body.phone ?? null}, phone),
       location = COALESCE(${body.location ?? null}, location),
+      avatar = COALESCE(${body.avatar ?? null}, avatar),
       education = COALESCE(${body.education ? JSON.stringify(body.education) : null}::jsonb, education),
-      skills = COALESCE(${body.skills ? JSON.stringify(body.skills) : null}::jsonb, skills)
+      skills = COALESCE(${body.skills ? JSON.stringify(body.skills) : null}::jsonb, skills),
+      projects = COALESCE(${body.projects ? JSON.stringify(body.projects) : null}::jsonb, projects),
+      experience = COALESCE(${body.experience ? JSON.stringify(body.experience) : null}::jsonb, experience)
     WHERE id = ${authUser.sub}
-    RETURNING id, name, email, phone, location, education, skills, projects, experience
+    RETURNING id, name, email, phone, location, avatar, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
   `;
   return c.json({ user: rows[0] });
 });
