@@ -10,12 +10,6 @@ function getMatchingSkills(profileSkills, jobSkills) {
   );
 }
 
-function getMissingSkills(profileSkills, jobSkills) {
-  return jobSkills.filter(js => 
-    !profileSkills.some(skill => skill.toLowerCase() === js.toLowerCase())
-  );
-}
-
 // Generate tailored summary based on company and role
 export function generateTailoredSummary(profile, job) {
   const matches = getMatchingSkills(profile.skills, job.jd.skills);

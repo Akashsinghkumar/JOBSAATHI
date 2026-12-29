@@ -24,16 +24,12 @@ import {
   Mic,
   Settings,
   LogOut,
-  Edit3,
   Building2,
   TrendingUp,
-  Calendar,
   X,
-  ExternalLink,
   Download,
   Check,
   Play,
-  RefreshCw,
   Info,
   AlertCircle,
   Heart,
@@ -434,8 +430,6 @@ export default function App() {
   // Recalculate match scores whenever profile skills change
   const computedJobs = jobs.map(job => {
     const score = calculateMatchScore(profile.skills, job.jd.skills);
-    // Find missing skills
-    const jobSkillsLower = job.jd.skills.map(s => s.toLowerCase());
     const profileSkillsLower = profile.skills.map(s => s.toLowerCase());
     const missing = job.jd.skills.filter(js => !profileSkillsLower.includes(js.toLowerCase()));
     const matching = job.jd.skills.filter(js => profileSkillsLower.includes(js.toLowerCase()));
@@ -661,7 +655,6 @@ export default function App() {
       let aiText = "Mujhe samajh nahi aaya. Kya aap TCS, Wipro ya Amazon ke jobs ke baare mein jaanna chahte hain?";
       let hasAction = false;
       let jobToLink = null;
-      let skillToHighlight = null;
 
       const qLower = query.toLowerCase();
       if (qLower.includes("tcs") || qLower.includes("fresher")) {
