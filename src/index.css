@@ -52,6 +52,18 @@
 html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, a, input, select, textarea {
+  touch-action: manipulation;
+}
+
+/* Prevent iOS Safari from auto-zooming on input focus */
+@supports (-webkit-touch-callout: none) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
 }
 
 img, svg, video, canvas {
@@ -168,6 +180,7 @@ body {
 
 .mobile-bottom-nav {
   display: flex;
+  bottom: max(10px, env(safe-area-inset-bottom, 10px)) !important;
 }
 
 .expand-pill-btn {
@@ -226,7 +239,7 @@ body {
 }
 
 .screen-pad-bottom {
-  padding-bottom: 95px;
+  padding-bottom: calc(95px + env(safe-area-inset-bottom, 0px));
 }
 
 .section-pad {
@@ -303,7 +316,7 @@ body {
 }
 
 .saathi-container {
-  padding-bottom: 150px;
+  padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -311,7 +324,7 @@ body {
 
 .saathi-input-wrap {
   position: fixed;
-  bottom: 84px;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   left: 16px;
   right: 16px;
   z-index: 30;
