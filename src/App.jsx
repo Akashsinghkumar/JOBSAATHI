@@ -140,6 +140,7 @@ export default function App() {
   // App States (persisted in localStorage)
   const [profile, setProfile] = useState(() => {
     try {
+      if (!getAuthToken()) return DEFAULT_PROFILE;
       const saved = localStorage.getItem("jobsaathi_profile");
       return saved ? JSON.parse(saved) : DEFAULT_PROFILE;
     } catch {
@@ -156,6 +157,7 @@ export default function App() {
   });
   const [applications, setApplications] = useState(() => {
     try {
+      if (!getAuthToken()) return INITIAL_APPLICATIONS;
       const saved = localStorage.getItem("jobsaathi_apps");
       return saved ? JSON.parse(saved) : INITIAL_APPLICATIONS;
     } catch {
@@ -449,8 +451,20 @@ export default function App() {
           setIsLoggedIn(true);
         }
       })
-      .catch(() => {
-        // Keep cached localStorage profile if worker is unreachable
+      .catch((err) => {
+        const msg = String(err?.message || "");
+        if (msg.includes("Unauthorized") || msg.includes("User not found") || msg.includes("401") || msg.includes("404")) {
+          setAuthToken("");
+          setIsLoggedIn(false);
+          setProfile(DEFAULT_PROFILE);
+          setApplications(INITIAL_APPLICATIONS);
+          setSavedJobIds([]);
+          try {
+            localStorage.removeItem("jobsaathi_profile");
+            localStorage.removeItem("jobsaathi_apps");
+            localStorage.removeItem("jobsaathi_saved");
+          } catch {}
+        }
       });
   }, []);
 
