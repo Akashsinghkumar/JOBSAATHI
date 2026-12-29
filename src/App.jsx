@@ -218,12 +218,25 @@ export default function App() {
       return;
     }
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+    if (isIos) {
+      setActivePush({
+        id: Date.now(),
+        title: "Install JobSaathi App",
+        body: "Safari me niche Share icon (□↑) dabakar 'Add to Home Screen' par tap karein.",
+        time: "Just now"
+      });
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = "/JobSaathi.apk";
+    link.download = "JobSaathi.apk";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
     setActivePush({
       id: Date.now(),
-      title: "Install JobSaathi App",
-      body: isIos
-        ? "Safari me niche Share icon (□↑) dabakar 'Add to Home Screen' par tap karein."
-        : "Browser menu (⋮) me 'Install app' ya 'Add to Home screen' par tap karein.",
+      title: "Downloading JobSaathi.apk",
+      body: "Android APK download shuru ho gaya hai. Download complete hone par tap karke install karein.",
       time: "Just now"
     });
   };
