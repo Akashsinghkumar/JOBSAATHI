@@ -126,9 +126,9 @@ export default function PracticeStudio({ onExit }) {
     <div className="ps-root">
       <header className="ps-top">
         <div className="ps-brand">
-          <div className="ps-logo">JS</div>
+          <img src="/favicon.png" alt="JobSaathi" className="ps-logo-img" />
           <div>
-            <strong>Job Saathi</strong>
+            <strong>JobSaathi</strong>
             <small>Practice Studio</small>
           </div>
         </div>

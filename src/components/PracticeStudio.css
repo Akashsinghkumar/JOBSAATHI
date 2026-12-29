@@ -49,9 +49,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  padding: 15px 28px;
-  background: #fff;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top, 12px)) clamp(12px, 3vw, 22px) 12px;
+  background: var(--ps-surface);
   border-bottom: 1px solid var(--ps-border);
   position: sticky;
   top: 0;
@@ -62,20 +62,16 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
-.ps-logo {
-  display: grid;
-  place-items: center;
+.ps-logo-img {
   width: 42px;
   height: 42px;
-  background: #145943;
-  color: white;
-  border-radius: 12px;
-  font-weight: 800;
-  letter-spacing: -2px;
-  font-size: 22px;
+  border-radius: 10px;
+  object-fit: cover;
   flex-shrink: 0;
+  display: block;
 }
 
 .ps-brand strong {
@@ -609,12 +605,12 @@
     margin-left: 5px;
   }
   .ps-brand strong {
-    font-size: 17px;
+    font-size: 16px;
   }
-  .ps-logo {
-    width: 35px;
-    height: 35px;
-    font-size: 18px;
+  .ps-logo-img {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
   }
   .ps-timer small {
     display: none;
