@@ -523,30 +523,82 @@ function normalizePhoneDigits(raw) {
   return digits;
 }
 
-async function sendOpenWaOtp(env, phoneDigits, code) {
-  if (!env.OPENWA_API_URL) return false;
-  try {
-    const endpoint = env.OPENWA_API_URL.replace(/\/$/, "");
-    const targetUrl = endpoint.endsWith("/sendText") ? endpoint : `${endpoint}/sendText`;
-    const headers = { "Content-Type": "application/json" };
-    if (env.OPENWA_API_KEY) {
-      headers["api_key"] = env.OPENWA_API_KEY;
-      headers["Authorization"] = `Bearer ${env.OPENWA_API_KEY}`;
+async function sendMobileOtp(env, phoneDigits, code) {
+  // 1. OpenWA (WhatsApp OTP)
+  if (env.OPENWA_API_URL) {
+    try {
+      const endpoint = env.OPENWA_API_URL.replace(/\/$/, "");
+      const targetUrl = endpoint.endsWith("/sendText") ? endpoint : `${endpoint}/sendText`;
+      const headers = { "Content-Type": "application/json" };
+      if (env.OPENWA_API_KEY) {
+        headers["api_key"] = env.OPENWA_API_KEY;
+        headers["Authorization"] = `Bearer ${env.OPENWA_API_KEY}`;
+      }
+      const res = await fetch(targetUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          args: {
+            to: `${phoneDigits}@c.us`,
+            content: `Your JobSaathi login OTP is *${code}* (valid for 15 minutes). Do not share this code.`
+          }
+        })
+      });
+      if (res.ok) return { sent: true, channel: "whatsapp" };
+    } catch {
+      // fall through to SMS providers
     }
-    const res = await fetch(targetUrl, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        args: {
-          to: `${phoneDigits}@c.us`,
-          content: `Your JobSaathi login OTP is *${code}* (valid for 15 minutes). Do not share this code.`
-        }
-      })
-    });
-    return res.ok;
-  } catch {
-    return false;
   }
+
+  // 2. Fast2SMS (Indian Mobile SMS OTP)
+  if (env.FAST2SMS_API_KEY) {
+    try {
+      const tenDigit = phoneDigits.slice(-10);
+      const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+        method: "POST",
+        headers: {
+          authorization: env.FAST2SMS_API_KEY,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          route: "otp",
+          variables_values: code,
+          numbers: tenDigit
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.return) return { sent: true, channel: "sms" };
+    } catch {
+      // fall through
+    }
+  }
+
+  // 3. Twilio SMS OTP
+  if (env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER) {
+    try {
+      const auth = btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`);
+      const res = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Messages.json`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${auth}`,
+            "Content-Type": "application/x-www-form-urlencoded"
+          },
+          body: new URLSearchParams({
+            To: `+${phoneDigits}`,
+            From: env.TWILIO_FROM_NUMBER,
+            Body: `Your JobSaathi login OTP is ${code} (valid for 15 minutes).`
+          })
+        }
+      );
+      if (res.ok) return { sent: true, channel: "sms" };
+    } catch {
+      // fall through
+    }
+  }
+
+  return { sent: false, channel: "none" };
 }
 
 app.post("/api/auth/phone/send-otp", async (c) => {
@@ -566,12 +618,14 @@ app.post("/api/auth/phone/send-otp", async (c) => {
       INSERT INTO phone_otps (phone, code, expires_at)
       VALUES (${digits}, ${code}, NOW() + INTERVAL '15 minutes')
     `;
-    const whatsappSent = await sendOpenWaOtp(c.env, digits, code);
+    const delivery = await sendMobileOtp(c.env, digits, code);
     return c.json({
       ok: true,
       phone: digits,
-      whatsappSent,
-      ...(whatsappSent ? {} : { devPhoneOtp: code })
+      otpSent: delivery.sent,
+      whatsappSent: delivery.sent && delivery.channel === "whatsapp",
+      channel: delivery.channel,
+      ...(delivery.sent ? {} : { devPhoneOtp: code })
     });
   } catch (err) {
     return c.json({ error: err.message }, 500);

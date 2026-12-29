@@ -3685,7 +3685,7 @@ export default function App() {
                       : authScreen === "verify"
                       ? `Enter the 6-digit code for ${authForm.email || profile.email}`
                       : authScreen === "phone"
-                      ? "Verify with WhatsApp OTP powered by OpenWA"
+                      ? "Verify with Mobile OTP (SMS / WhatsApp)"
                       : "Recover your account using a 6-digit reset code"}
                   </p>
                 </div>
@@ -3702,10 +3702,10 @@ export default function App() {
                           const res = await api.sendPhoneOtp(authForm.phone.trim());
                           setPhoneOtpStep("verify");
                           setAuthInfo(
-                            res.whatsappSent
-                              ? "6-digit OTP sent to your WhatsApp!"
+                            res.otpSent
+                              ? `6-digit OTP sent to +${res.phone} via ${res.channel === "whatsapp" ? "WhatsApp" : "SMS"}!`
                               : res.devPhoneOtp
-                              ? `WhatsApp OTP: ${res.devPhoneOtp} (OpenWA server not configured yet)`
+                              ? `OTP: ${res.devPhoneOtp} (Configure FAST2SMS_API_KEY, Twilio, or OPENWA_API_URL for live delivery)`
                               : "OTP generated."
                           );
                         } else {
@@ -4094,7 +4094,7 @@ export default function App() {
                       : authScreen === "verify"
                       ? "Verify Email"
                       : authScreen === "phone"
-                      ? (phoneOtpStep === "request" ? "Send WhatsApp OTP" : "Verify & Login")
+                      ? (phoneOtpStep === "request" ? "Send OTP" : "Verify & Login")
                       : resetStep === "request"
                       ? "Send Reset Code"
                       : "Update Password"}
@@ -4117,7 +4117,12 @@ export default function App() {
                         className="action-btn"
                         style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 12px", borderRadius: 12, border: "1px solid var(--border-color)", background: "#FFFFFF", color: "var(--text-main)", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}
                       >
-                        <span style={{ fontWeight: 900, fontSize: 14, color: "#EA4335" }}>G</span>
+                        <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
+                          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                        </svg>
                         <span>Google</span>
                       </button>
                       <button
