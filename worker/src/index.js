@@ -442,6 +442,185 @@ app.post("/api/auth/change-password", async (c) => {
   return c.json({ ok: true });
 });
 
+// Google OAuth 2.0 Direct Login
+app.get("/api/auth/google", (c) => {
+  const origin = new URL(c.req.url).origin;
+  if (!c.env.GOOGLE_CLIENT_ID) {
+    return c.redirect(`${origin}/?authError=${encodeURIComponent("Google OAuth is not configured yet (set GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET).")}`);
+  }
+  const redirectUri = `${origin}/api/auth/google/callback`;
+  const params = new URLSearchParams({
+    client_id: c.env.GOOGLE_CLIENT_ID,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid email profile",
+    access_type: "online",
+    prompt: "select_account"
+  });
+  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+app.get("/api/auth/google/callback", async (c) => {
+  const origin = new URL(c.req.url).origin;
+  try {
+    const code = c.req.query("code");
+    const errParam = c.req.query("error");
+    if (errParam || !code) {
+      return c.redirect(`${origin}/?authError=${encodeURIComponent(errParam || "Google sign-in was cancelled.")}`);
+    }
+    if (!c.env.GOOGLE_CLIENT_ID || !c.env.GOOGLE_CLIENT_SECRET) {
+      return c.redirect(`${origin}/?authError=${encodeURIComponent("Google OAuth secrets are not configured.")}`);
+    }
+
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: c.env.GOOGLE_CLIENT_ID,
+        client_secret: c.env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: `${origin}/api/auth/google/callback`,
+        grant_type: "authorization_code"
+      })
+    });
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) {
+      return c.redirect(`${origin}/?authError=${encodeURIComponent("Google token exchange failed.")}`);
+    }
+
+    const userRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` }
+    });
+    const profile = await userRes.json();
+    if (!profile?.email) {
+      return c.redirect(`${origin}/?authError=${encodeURIComponent("Could not retrieve Google email.")}`);
+    }
+
+    const sql = getSql(c.env);
+    const email = profile.email.trim().toLowerCase();
+    const name = (profile.name || email.split("@")[0]).trim();
+    const placeholderHash = await hashPassword(`google-oauth-${crypto.randomUUID()}`);
+
+    const rows = await sql`
+      INSERT INTO users (name, email, phone, location, password_hash, education, skills, email_verified)
+      VALUES (${name}, ${email}, '', 'India', ${placeholderHash}, '{}'::jsonb, '[]'::jsonb, TRUE)
+      ON CONFLICT (email) DO UPDATE SET
+        name = COALESCE(NULLIF(users.name, ''), EXCLUDED.name),
+        email_verified = TRUE
+      RETURNING id, email
+    `;
+    const jwt = await signJwt({ sub: rows[0].id, email: rows[0].email }, c.env.JWT_SECRET || "jobsaathi-dev-secret");
+    return c.redirect(`${origin}/?oauthToken=${encodeURIComponent(jwt)}`);
+  } catch (err) {
+    return c.redirect(`${origin}/?authError=${encodeURIComponent(err.message || "Google sign-in failed.")}`);
+  }
+});
+
+// Phone Number OTP via OpenWA (WhatsApp)
+function normalizePhoneDigits(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
+
+async function sendOpenWaOtp(env, phoneDigits, code) {
+  if (!env.OPENWA_API_URL) return false;
+  try {
+    const endpoint = env.OPENWA_API_URL.replace(/\/$/, "");
+    const targetUrl = endpoint.endsWith("/sendText") ? endpoint : `${endpoint}/sendText`;
+    const headers = { "Content-Type": "application/json" };
+    if (env.OPENWA_API_KEY) {
+      headers["api_key"] = env.OPENWA_API_KEY;
+      headers["Authorization"] = `Bearer ${env.OPENWA_API_KEY}`;
+    }
+    const res = await fetch(targetUrl, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        args: {
+          to: `${phoneDigits}@c.us`,
+          content: `Your JobSaathi login OTP is *${code}* (valid for 15 minutes). Do not share this code.`
+        }
+      })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+app.post("/api/auth/phone/send-otp", async (c) => {
+  try {
+    const { phone } = await c.req.json();
+    const digits = normalizePhoneDigits(phone);
+    if (digits.length < 10 || digits.length > 15) {
+      return c.json({ error: "Please enter a valid 10-digit mobile number." }, 400);
+    }
+    const rl = await redisRateLimit(c.env, `rl:phone:${digits}`, 5, 300);
+    if (!rl.allowed) {
+      return c.json({ error: "Too many OTP requests. Please wait a few minutes." }, 429);
+    }
+    const sql = getSql(c.env);
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await sql`
+      INSERT INTO phone_otps (phone, code, expires_at)
+      VALUES (${digits}, ${code}, NOW() + INTERVAL '15 minutes')
+    `;
+    const whatsappSent = await sendOpenWaOtp(c.env, digits, code);
+    return c.json({
+      ok: true,
+      phone: digits,
+      whatsappSent,
+      ...(whatsappSent ? {} : { devPhoneOtp: code })
+    });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post("/api/auth/phone/verify-otp", async (c) => {
+  try {
+    const { phone, code, name = "" } = await c.req.json();
+    const digits = normalizePhoneDigits(phone);
+    if (!digits || !code) {
+      return c.json({ error: "Mobile number and 6-digit OTP are required." }, 400);
+    }
+    const sql = getSql(c.env);
+    const otps = await sql`
+      SELECT id FROM phone_otps
+      WHERE phone = ${digits} AND code = ${String(code).trim()} AND used = FALSE AND expires_at > NOW()
+      ORDER BY id DESC LIMIT 1
+    `;
+    if (!otps.length) {
+      return c.json({ error: "Invalid or expired OTP code." }, 400);
+    }
+    await sql`UPDATE phone_otps SET used = TRUE WHERE id = ${otps[0].id}`;
+
+    let users = await sql`
+      SELECT id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
+      FROM users
+      WHERE phone = ${digits} OR phone = ${digits.slice(-10)}
+      LIMIT 1
+    `;
+    if (!users.length) {
+      const placeholderEmail = `${digits}@phone.jobsaathi.in`;
+      const placeholderHash = await hashPassword(`phone-otp-${crypto.randomUUID()}`);
+      const displayName = name.trim() || `User ${digits.slice(-4)}`;
+      users = await sql`
+        INSERT INTO users (name, email, phone, location, password_hash, education, skills, email_verified)
+        VALUES (${displayName}, ${placeholderEmail}, ${digits}, 'India', ${placeholderHash}, '{}'::jsonb, '[]'::jsonb, TRUE)
+        ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone
+        RETURNING id, name, email, phone, location, education, skills, projects, experience, resume_key AS "resumeKey", resume_name AS "resumeName", email_verified AS "emailVerified"
+      `;
+    }
+    const user = users[0];
+    const token = await signJwt({ sub: user.id, email: user.email }, c.env.JWT_SECRET || "jobsaathi-dev-secret");
+    return c.json({ ok: true, token, user });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
 // ---------------------------------------------------------
 // 3. Profile Persistence
 // ---------------------------------------------------------

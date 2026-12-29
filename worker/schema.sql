@@ -13,7 +13,18 @@ CREATE TABLE IF NOT EXISTS users (
   experience JSONB DEFAULT '[]'::jsonb,
   resume_key TEXT DEFAULT '',
   resume_name TEXT DEFAULT '',
+  resume_data TEXT DEFAULT '',
+  resume_mime TEXT DEFAULT '',
   email_verified BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS phone_otps (
+  id SERIAL PRIMARY KEY,
+  phone TEXT NOT NULL,
+  code TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

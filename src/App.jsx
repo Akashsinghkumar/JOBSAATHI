@@ -325,6 +325,8 @@ export default function App() {
   const [resetStep, setResetStep] = useState("request"); // "request" | "confirm"
   const [resetCode, setResetCode] = useState("");
   const [verifyCode, setVerifyCode] = useState("");
+  const [phoneOtpStep, setPhoneOtpStep] = useState("request"); // "request" | "verify"
+  const [phoneOtpCode, setPhoneOtpCode] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(getAuthToken()));
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [locationInput, setLocationInput] = useState("");
@@ -410,6 +412,23 @@ export default function App() {
   useEffect(() => {
     window.Capacitor?.Plugins?.SplashScreen?.hide?.().catch?.(() => {});
     fetchJobStats();
+
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const oauthToken = urlParams.get("oauthToken");
+      const oauthErr = urlParams.get("authError");
+      if (oauthToken) {
+        setAuthToken(oauthToken);
+        setIsLoggedIn(true);
+        window.history.replaceState({}, "", window.location.pathname);
+      } else if (oauthErr) {
+        setAuthError(oauthErr);
+        setAuthScreen("login");
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
 
     const token = getAuthToken();
     if (!token) return;
@@ -3645,7 +3664,7 @@ export default function App() {
                   />
                 </div>
                 <span style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", fontWeight: 600 }}>
-                  {authScreen === "login" ? "Sign In" : authScreen === "register" ? "Register" : authScreen === "verify" ? "Verify Email" : "Reset Password"}
+                  {authScreen === "login" ? "Sign In" : authScreen === "register" ? "Register" : authScreen === "verify" ? "Verify Email" : authScreen === "phone" ? "Phone OTP" : "Reset Password"}
                 </span>
               </div>
 
@@ -3653,10 +3672,10 @@ export default function App() {
               <div style={{ flex: 1, overflowY: "auto", background: "#FFFFFF", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: "24px 22px 28px" }}>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 20 }}>
                   <div style={{ width: 52, height: 52, borderRadius: 16, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
-                    {authScreen === "login" ? <Briefcase size={24} color="var(--primary)" /> : authScreen === "register" ? <User size={24} color="var(--primary)" /> : authScreen === "verify" ? <ShieldCheck size={24} color="var(--primary)" /> : <Lock size={24} color="var(--primary)" />}
+                    {authScreen === "login" ? <Briefcase size={24} color="var(--primary)" /> : authScreen === "register" ? <User size={24} color="var(--primary)" /> : authScreen === "verify" ? <ShieldCheck size={24} color="var(--primary)" /> : authScreen === "phone" ? <Phone size={24} color="var(--primary)" /> : <Lock size={24} color="var(--primary)" />}
                   </div>
                   <h2 style={{ fontSize: 21, fontWeight: 800, color: "var(--text-main)", margin: 0, fontFamily: "var(--font-heading)" }}>
-                    {authScreen === "login" ? "Welcome Back!" : authScreen === "register" ? "Create Account" : authScreen === "verify" ? "Verify Your Email" : "Reset Password"}
+                    {authScreen === "login" ? "Welcome Back!" : authScreen === "register" ? "Create Account" : authScreen === "verify" ? "Verify Your Email" : authScreen === "phone" ? "Phone OTP Login" : "Reset Password"}
                   </h2>
                   <p style={{ fontSize: 12.5, color: "var(--text-faint)", margin: "4px 0 0" }}>
                     {authScreen === "login"
@@ -3665,6 +3684,8 @@ export default function App() {
                       ? "Join JobSaathi and find your dream job"
                       : authScreen === "verify"
                       ? `Enter the 6-digit code for ${authForm.email || profile.email}`
+                      : authScreen === "phone"
+                      ? "Verify with WhatsApp OTP powered by OpenWA"
                       : "Recover your account using a 6-digit reset code"}
                   </p>
                 </div>
@@ -3674,6 +3695,46 @@ export default function App() {
                     e.preventDefault();
                     setAuthError("");
                     setAuthInfo("");
+                    if (authScreen === "phone") {
+                      setAuthLoading(true);
+                      try {
+                        if (phoneOtpStep === "request") {
+                          const res = await api.sendPhoneOtp(authForm.phone.trim());
+                          setPhoneOtpStep("verify");
+                          setAuthInfo(
+                            res.whatsappSent
+                              ? "6-digit OTP sent to your WhatsApp!"
+                              : res.devPhoneOtp
+                              ? `WhatsApp OTP: ${res.devPhoneOtp} (OpenWA server not configured yet)`
+                              : "OTP generated."
+                          );
+                        } else {
+                          const res = await api.verifyPhoneOtp({
+                            phone: authForm.phone.trim(),
+                            code: phoneOtpCode.trim(),
+                            name: authForm.name.trim()
+                          });
+                          setAuthToken(res.token);
+                          setIsLoggedIn(true);
+                          if (res.user) {
+                            setProfile(prev => ({
+                              ...prev,
+                              ...res.user,
+                              skills: Array.isArray(res.user.skills) && res.user.skills.length ? res.user.skills : prev.skills
+                            }));
+                          }
+                          setPhoneOtpStep("request");
+                          setPhoneOtpCode("");
+                          setAuthScreen(null);
+                          setActivePush({ id: Date.now(), title: "Logged in via Phone OTP", body: `Welcome ${res.user?.name || "to JobSaathi"}!`, time: "Just now" });
+                        }
+                      } catch (err) {
+                        setAuthError(err.message || "Phone OTP verification failed.");
+                      } finally {
+                        setAuthLoading(false);
+                      }
+                      return;
+                    }
                     if (authScreen === "verify") {
                       setAuthLoading(true);
                       try {
@@ -3814,7 +3875,7 @@ export default function App() {
                     </div>
                   )}
 
-                  {authScreen !== "verify" && (
+                  {authScreen !== "verify" && authScreen !== "phone" && (
                   <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
                     <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                       <Mail size={14} color="var(--primary)" />
@@ -3828,6 +3889,39 @@ export default function App() {
                       style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
                     />
                   </div>
+                  )}
+
+                  {authScreen === "phone" && (
+                    <>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                        <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                          <Phone size={14} color="var(--primary)" />
+                        </div>
+                        <input
+                          type="tel"
+                          required
+                          placeholder="Mobile Number (e.g. 9876543210)"
+                          value={authForm.phone}
+                          onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })}
+                          style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)" }}
+                        />
+                      </div>
+                      {phoneOtpStep === "verify" && (
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-color)", borderRadius: 12, padding: "10px 12px", background: "#FFFFFF" }}>
+                          <div style={{ width: 28, height: 28, borderRadius: 999, background: "var(--primary-light)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                            <ShieldCheck size={14} color="var(--primary)" />
+                          </div>
+                          <input
+                            type="text"
+                            required
+                            placeholder="Enter 6-digit WhatsApp OTP"
+                            value={phoneOtpCode}
+                            onChange={(e) => setPhoneOtpCode(e.target.value)}
+                            style={{ border: "none", outline: "none", fontSize: 13, width: "100%", color: "var(--text-main)", letterSpacing: "0.08em" }}
+                          />
+                        </div>
+                      )}
+                    </>
                   )}
 
                   {authScreen === "verify" && (
@@ -3999,11 +4093,51 @@ export default function App() {
                       ? "Create Account"
                       : authScreen === "verify"
                       ? "Verify Email"
+                      : authScreen === "phone"
+                      ? (phoneOtpStep === "request" ? "Send WhatsApp OTP" : "Verify & Login")
                       : resetStep === "request"
                       ? "Send Reset Code"
                       : "Update Password"}
                   </button>
                 </form>
+
+                {(authScreen === "login" || authScreen === "register") && (
+                  <div style={{ marginTop: 16 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+                      <div style={{ flex: 1, height: 1, background: "var(--border-color)" }} />
+                      <span style={{ fontSize: 11, color: "var(--text-faint)", fontWeight: 600 }}>Or continue with</span>
+                      <div style={{ flex: 1, height: 1, background: "var(--border-color)" }} />
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.location.href = api.getGoogleOAuthUrl();
+                        }}
+                        className="action-btn"
+                        style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 12px", borderRadius: 12, border: "1px solid var(--border-color)", background: "#FFFFFF", color: "var(--text-main)", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}
+                      >
+                        <span style={{ fontWeight: 900, fontSize: 14, color: "#EA4335" }}>G</span>
+                        <span>Google</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthError("");
+                          setAuthInfo("");
+                          setPhoneOtpStep("request");
+                          setPhoneOtpCode("");
+                          setAuthScreen("phone");
+                        }}
+                        className="action-btn"
+                        style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, padding: "10px 12px", borderRadius: 12, border: "1px solid var(--border-color)", background: "#FFFFFF", color: "var(--text-main)", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}
+                      >
+                        <Phone size={14} color="#0F9D58" />
+                        <span>Phone OTP</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <p style={{ textAlign: "center", fontSize: 12, color: "var(--text-body)", marginTop: 18 }}>
                   {authScreen === "login" ? "Don't have an account? " : "Already have an account? "}
