@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { neon } from "@neondatabase/serverless";
 import { WorkerMailer } from "worker-mailer";
 import { runJobSync } from "./sync.js";
+import { redisGetJson, redisSetJson, redisDel, redisRateLimit } from "./redis.js";
 
 const app = new Hono();
 
@@ -358,6 +359,10 @@ app.post("/api/auth/forgot-password", async (c) => {
   try {
     const { email } = await c.req.json();
     if (!email) return c.json({ error: "Email is required." }, 400);
+    const rl = await redisRateLimit(c.env, `rl:forgot:${email.trim().toLowerCase()}`, 5, 300);
+    if (!rl.allowed) {
+      return c.json({ error: "Too many OTP requests. Please wait a few minutes." }, 429);
+    }
     const sql = getSql(c.env);
     const users = await sql`SELECT id, email FROM users WHERE LOWER(email) = ${email.trim().toLowerCase()} LIMIT 1`;
     if (!users.length) {
@@ -500,6 +505,9 @@ const JOB_SELECT_SQL = `
 
 app.get("/api/jobs/stats", async (c) => {
   try {
+    const cached = await redisGetJson(c.env, "jobs:stats");
+    if (cached) return c.json(cached);
+
     const sql = getSql(c.env);
     const [counts] = await sql`
       SELECT
@@ -515,7 +523,7 @@ app.get("/api/jobs/stats", async (c) => {
     const [lastSync] = await sql`
       SELECT finished_at, status FROM job_sync_logs ORDER BY id DESC LIMIT 1
     `;
-    return c.json({
+    const payload = {
       totalActiveJobs: counts?.total_active || 0,
       hiringCompanies: counts?.hiring_companies || 0,
       fresherJobs: counts?.fresher_jobs || 0,
@@ -525,7 +533,9 @@ app.get("/api/jobs/stats", async (c) => {
       verifiedJobs: counts?.verified_jobs || 0,
       lastSyncedAt: lastSync?.finished_at || null,
       lastSyncStatus: lastSync?.status || "idle"
-    });
+    };
+    await redisSetJson(c.env, "jobs:stats", payload, 60);
+    return c.json(payload);
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
@@ -533,10 +543,16 @@ app.get("/api/jobs/stats", async (c) => {
 
 app.get("/api/jobs/latest", async (c) => {
   try {
-    const sql = getSql(c.env);
     const limit = Math.min(50, Number(c.req.query("limit") || 12));
+    const cacheKey = `jobs:latest:${limit}`;
+    const cached = await redisGetJson(c.env, cacheKey);
+    if (cached) return c.json(cached);
+
+    const sql = getSql(c.env);
     const rows = await sql(`SELECT ${JOB_SELECT_SQL} FROM jobs WHERE is_active = TRUE ORDER BY created_at DESC, id DESC LIMIT $1`, [limit]);
-    return c.json({ jobs: rows });
+    const payload = { jobs: rows };
+    await redisSetJson(c.env, cacheKey, payload, 60);
+    return c.json(payload);
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
@@ -818,6 +834,7 @@ app.post("/api/admin/jobs/sync", async (c) => {
     const body = await c.req.json().catch(() => ({}));
     const sql = getSql(c.env);
     const out = await runJobSync(sql, c.env, body.provider || null);
+    await redisDel(c.env, "jobs:stats", "jobs:latest:12", "jobs:latest:40");
     return c.json(out);
   } catch (err) {
     return c.json({ ok: false, error: err.message }, 500);
@@ -828,6 +845,7 @@ app.post("/api/ats/sync", async (c) => {
   try {
     const sql = getSql(c.env);
     const out = await runJobSync(sql, c.env, null);
+    await redisDel(c.env, "jobs:stats", "jobs:latest:12", "jobs:latest:40");
     const totalInserted = (out.results || []).reduce((s, r) => s + (r.inserted || 0) + (r.updated || 0), 0);
     return c.json({ ok: out.ok, jobsSynced: totalInserted, results: out.results || [] });
   } catch (err) {
