@@ -998,7 +998,7 @@ export default function App() {
             <div className="screen-pad-bottom">
               
               {/* Header (Matches User Mockup: Teal Header + Location + JOBSAATHI Logo + Search + QrCode + 4 Sub-tabs) */}
-              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "8px 16px 0", position: "relative" }}>
+              <div className="desktop-hero-banner" style={{ background: "var(--header-bg)", padding: "max(10px, env(safe-area-inset-top, 10px)) 16px 0", position: "relative" }}>
                 {/* Clickable User Location row */}
                 <button
                   type="button"
