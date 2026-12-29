@@ -543,10 +543,15 @@ export default function App() {
   const utteranceRef = useRef(null);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.getVoices();
+    if (screen !== "saathi" && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      setIsListening(false);
     }
-  }, []);
+  }, [screen]);
 
   const speakText = (text, msgId = null) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
@@ -640,7 +645,7 @@ export default function App() {
       const rec = new SpeechRec();
       rec.lang = LANG_BCP47[chatLang] || "en-IN";
       rec.interimResults = true;
-      rec.continuous = true;
+      rec.continuous = false;
       rec.maxAlternatives = 1;
       rec.onresult = (event) => {
         const transcript = Array.from(event.results)
@@ -954,6 +959,14 @@ export default function App() {
   const handleSendChatMessage = async (textToSend = null) => {
     const query = textToSend || chatInput;
     if (!query.trim()) return;
+    if (isListening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      setIsListening(false);
+    }
 
     const userMsg = { id: Date.now(), sender: "user", text: query };
     setChatMessages(prev => [...prev, userMsg]);
