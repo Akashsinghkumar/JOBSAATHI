@@ -592,8 +592,14 @@ export default function App() {
       utter.volume = 1;
       utter.rate = 1;
       utter.pitch = 1;
-      utter.onend = () => setSpeakingMsgId(null);
-      utter.onerror = () => setSpeakingMsgId(null);
+      utter.onend = () => {
+        setSpeakingMsgId(null);
+        setAutoSpeak(false);
+      };
+      utter.onerror = () => {
+        setSpeakingMsgId(null);
+        setAutoSpeak(false);
+      };
       utteranceRef.current = utter;
       synth.resume();
       synth.speak(utter);
@@ -612,6 +618,11 @@ export default function App() {
         // ignore
       }
       setIsListening(false);
+      setAutoSpeak(false);
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        setSpeakingMsgId(null);
+      }
       return;
     }
 
@@ -642,6 +653,7 @@ export default function App() {
     }
 
     try {
+      let capturedSpeech = false;
       const rec = new SpeechRec();
       rec.lang = LANG_BCP47[chatLang] || "en-IN";
       rec.interimResults = true;
@@ -652,10 +664,14 @@ export default function App() {
           .map(r => r[0]?.transcript || "")
           .join(" ")
           .trim();
-        if (transcript) setChatInput(transcript);
+        if (transcript) {
+          capturedSpeech = true;
+          setChatInput(transcript);
+        }
       };
       rec.onerror = (ev) => {
         setIsListening(false);
+        setAutoSpeak(false);
         const errCode = ev?.error || "";
         if (errCode === "aborted" || errCode === "no-speech") return;
         const msg =
@@ -666,12 +682,19 @@ export default function App() {
             : `Voice input error: ${errCode || "unavailable"}`;
         setActivePush({ id: Date.now(), title: "Voice Input Notice", body: msg, time: "Just now" });
       };
-      rec.onend = () => setIsListening(false);
+      rec.onend = () => {
+        setIsListening(false);
+        if (!capturedSpeech) {
+          setAutoSpeak(false);
+        }
+      };
       recognitionRef.current = rec;
       setIsListening(true);
+      setAutoSpeak(true);
       rec.start();
     } catch {
       setIsListening(false);
+      setAutoSpeak(false);
       setActivePush({
         id: Date.now(),
         title: "Voice Input Failed",
