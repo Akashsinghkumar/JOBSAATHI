@@ -20,6 +20,14 @@ function createFreshState() {
 export default function PracticeStudio({ profile, onExit }) {
   const userName = profile?.name?.trim() || "Guest User";
   const userAvatar = profile?.avatar || profile?.photoUrl || "";
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
   const [state, setState] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
