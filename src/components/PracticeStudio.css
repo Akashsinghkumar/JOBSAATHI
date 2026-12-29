@@ -65,12 +65,19 @@
   min-width: 0;
 }
 
-.ps-logo-img {
-  width: 42px;
-  height: 42px;
+.ps-wordmark-badge {
+  background: #00A5AB;
   border-radius: 10px;
-  object-fit: cover;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+}
+
+.ps-wordmark-img {
+  height: 24px;
+  width: auto;
   display: block;
 }
 
@@ -604,13 +611,12 @@
     display: inline;
     margin-left: 5px;
   }
-  .ps-brand strong {
-    font-size: 16px;
-  }
-  .ps-logo-img {
-    width: 34px;
-    height: 34px;
+  .ps-wordmark-badge {
+    padding: 5px 10px;
     border-radius: 8px;
+  }
+  .ps-wordmark-img {
+    height: 19px;
   }
   .ps-timer small {
     display: none;

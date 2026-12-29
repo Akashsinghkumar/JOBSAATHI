@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PRACTICE_STUDIO_DATA, evaluateCalculatorExpression } from "../data/practiceStudioData";
+import jobSaathiLogo from "../assets/JobSaathi.svg";
 import "./PracticeStudio.css";
 
 const STORAGE_KEY = "jobsaathi-practice-v1";
@@ -126,11 +127,10 @@ export default function PracticeStudio({ onExit }) {
     <div className="ps-root">
       <header className="ps-top">
         <div className="ps-brand">
-          <img src="/favicon.png" alt="JobSaathi" className="ps-logo-img" />
-          <div>
-            <strong>JobSaathi</strong>
-            <small>Practice Studio</small>
+          <div className="ps-wordmark-badge">
+            <img src={jobSaathiLogo} alt="JobSaathi" className="ps-wordmark-img" />
           </div>
+          <small>Practice Studio</small>
         </div>
 
         <div className="ps-exam-title">
